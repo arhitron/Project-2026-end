@@ -89,3 +89,47 @@ CREATE TABLE IF NOT EXISTS specialists (
     rating INTEGER,
     is_verified INTEGER DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS appointments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_user INTEGER NOT NULL,
+    id_specialist INTEGER NOT NULL,
+    date TEXT NOT NULL,
+    format TEXT NOT NULL,
+    status TEXT DEFAULT 'scheduled',
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (id_user) REFERENCES users(id),
+    FOREIGN KEY (id_specialist) REFERENCES specialists(id)
+);
+
+CREATE TABLE IF NOT EXISTS checklist_progress (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_user INTEGER NOT NULL,
+    id_checklist INTEGER NOT NULL,
+    is_completed INTEGER DEFAULT 0,
+    completed_at TEXT,
+    FOREIGN KEY (id_user) REFERENCES users(id),
+    FOREIGN KEY (id_checklist) REFERENCES checklists(id),
+    UNIQUE (id_user, id_checklist)
+);
+
+CREATE TABLE IF NOT EXISTS favorites (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_user INTEGER NOT NULL,
+    item_type TEXT NOT NULL,
+    item_id INTEGER NOT NULL,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (id_user) REFERENCES users(id),
+    UNIQUE (id_user, item_type, item_id)
+);
+
+CREATE TABLE IF NOT EXISTS reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_message INTEGER NOT NULL,
+    id_sender INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    comment TEXT,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (id_message) REFERENCES messages(id),
+    FOREIGN KEY (id_sender) REFERENCES users(id)
+);
