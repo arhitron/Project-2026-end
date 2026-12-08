@@ -1,0 +1,169 @@
+.auth-page {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(135deg, #F7F5F0 0%, #E8E2D5 100%);
+    padding: 2rem;
+}
+
+.auth-container {
+    background: white;
+    padding: 2.5rem;
+    border-radius: 16px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.08);
+    width: 100%;
+    max-width: 450px;
+}
+
+.logo {
+    text-align: center;
+    font-size: 1.8rem;
+    font-weight: bold;
+    color: #5B7C99;
+    margin-bottom: 0.5rem;
+}
+
+.tagline {
+    text-align: center;
+    color: #888;
+    margin-bottom: 2rem;
+}
+
+/* Табы */
+.auth-tabs {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 1.5rem;
+    border-bottom: 2px solid #eee;
+}
+
+.tab {
+    flex: 1;
+    background: none;
+    border: none;
+    padding: 0.8rem;
+    font-size: 1rem;
+    color: #888;
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -2px;
+    transition: all 0.2s;
+}
+
+.tab.active {
+    color: #5B7C99;
+    border-bottom-color: #5B7C99;
+    font-weight: 600;
+}
+
+/* Формы */
+.auth-form { display: none; }
+.auth-form.active { display: block; }
+
+.form-group {
+    margin-bottom: 1.2rem;
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 0.4rem;
+    color: #555;
+    font-size: 0.95rem;
+}
+
+.form-group input[type="email"],
+.form-group input[type="text"],
+.form-group input[type="password"] {
+    width: 100%;
+    padding: 0.7rem 1rem;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    font-size: 1rem;
+    transition: border-color 0.2s;
+}
+
+.form-group input:focus {
+    outline: none;
+    border-color: #5B7C99;
+    box-shadow: 0 0 0 3px rgba(91, 124, 153, 0.15);
+}
+
+/* Селектор роли - красивые карточки */
+.role-selector {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.8rem;
+    margin-top: 0.5rem;
+}
+
+.role-option {
+    cursor: pointer;
+}
+
+.role-option input[type="radio"] {
+    display: none;
+}
+
+.role-card {
+    border: 2px solid #e0e0e0;
+    border-radius: 12px;
+    padding: 1rem;
+    text-align: center;
+    transition: all 0.2s;
+    background: #fafafa;
+}
+
+.role-card:hover {
+    border-color: #5B7C99;
+    background: #f0f5f9;
+}
+
+.role-option input:checked + .role-card {
+    border-color: #5B7C99;
+    background: #e8f0f7;
+    box-shadow: 0 4px 12px rgba(91, 124, 153, 0.2);
+}
+
+.role-icon {
+    font-size: 2rem;
+    display: block;
+    margin-bottom: 0.5rem;
+}
+
+.role-card strong {
+    display: block;
+    color: #333;
+    margin-bottom: 0.3rem;
+}
+
+.role-card small {
+    color: #888;
+    font-size: 0.8rem;
+}
+
+/* Кнопка */
+.btn-primary {
+    width: 100%;
+    background: #5B7C99;
+    color: white;
+    border: none;
+    padding: 0.9rem;
+    border-radius: 8px;
+    font-size: 1rem;
+    cursor: pointer;
+    transition: background 0.2s;
+    margin-top: 0.5rem;
+}
+
+.btn-primary:hover {
+    background: #4a657d;
+}
+
+.error-msg {
+    color: #d9534f;
+    text-align: center;
+    margin-top: 1rem;
+    font-size: 0.9rem;
+    display: none;
+}

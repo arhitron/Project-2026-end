@@ -1,0 +1,67 @@
+.calendar-wrapper {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2rem;
+    justify-content: center;
+}
+
+/* Переопределяем стили таблицы, которую создает скрипт */
+.BC-style_calendar {
+    border-collapse: collapse;
+    background: var(--white);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+    width: 100%;
+    max-width: 400px;
+}
+
+.BC-month_name {
+    background-color: var(--primary-color);
+    color: var(--white);
+    padding: 1rem;
+    font-size: 1.2rem;
+    font-weight: 600;
+    text-transform: capitalize;
+}
+
+.BC-days_names {
+    padding: 0.8rem 0.5rem;
+    text-align: center;
+    font-weight: bold;
+    color: #666;
+    background-color: #f0f0f0;
+}
+
+.BC-day {
+    padding: 1rem 0.5rem;
+    text-align: center;
+    border: 1px solid #f0f0f0;
+    cursor: default;
+    transition: background 0.2s;
+}
+
+/* Стили для дней из прошлого/будущего месяца (которые скрипт помечает как BC-day_left) */
+.BC-day_left {
+    color: #ccc;
+    background-color: #fafafa;
+}
+
+/* Стили для занятых дней (генерируются скриптом) */
+.BC-booked {
+    background-color: var(--booked-bg) !important;
+    color: #fff !important;
+    font-weight: bold;
+}
+
+.BC-start {
+    background-color: var(--booked-start-end) !important;
+    border-top-left-radius: 8px;
+    border-bottom-left-radius: 8px;
+}
+
+.BC-end {
+    background-color: var(--booked-start-end) !important;
+    border-top-right-radius: 8px;
+    border-bottom-right-radius: 8px;
+}
