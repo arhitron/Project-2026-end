@@ -72,3 +72,23 @@ CREATE TABLE bookings (
     FOREIGN KEY (psychologist_id) REFERENCES users(id),
     FOREIGN KEY (client_id) REFERENCES users(id)
 );
+-- Таблица версий опросов
+CREATE TABLE survey_versions (
+    id INTEGER PRIMARY KEY,
+    survey_id INTEGER,
+    version_number INTEGER,  -- 1, 2, 3...
+    title TEXT,
+    description TEXT,
+    questions JSON,          -- типа снапшота вопросов на момент создания
+    created_at DATETIME,
+    is_current BOOLEAN       -- только одна версия активна
+);
+
+-- Ответы привязаны к КОНКРЕТНОЙ версии
+CREATE TABLE responses (
+    id INTEGER PRIMARY KEY,
+    survey_version_id INTEGER,  -- не survey_id, а version_id
+    client_id INTEGER,
+    answers JSON,
+    submitted_at DATETIME
+);

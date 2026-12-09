@@ -1,39 +1,70 @@
+// js/client.js
+
 // Проверка авторизации
 const currentUser = JSON.parse(localStorage.getItem('currentUser'));
 if (!currentUser || currentUser.role !== 'client') {
     window.location.href = 'login.html';
 }
 
-// Показываем имя
 document.getElementById('user-name').textContent = currentUser.name;
 
-// Имитация данных опросов (позже будет fetch)
-const mockSurveys = [
-    { id: 1, title: 'Первичная анкета', desc: 'Для знакомства со специалистом', status: 'available' },
-    { id: 2, title: 'Оценка уровня стресса', desc: 'Шкала Депрессии Бека', status: 'available' },
-    { id: 3, title: 'Дневник настроения', desc: 'Прошлой недели', status: 'completed' }
-];
-
+// Функция рендеринга опросов
 function renderSurveys() {
-    const available = document.getElementById('available-surveys');
-    const completed = document.getElementById('completed-surveys');
-
-    mockSurveys.forEach(s => {
+    const availableContainer = document.getElementById('available-surveys');
+    const completedContainer = document.getElementById('completed-surveys');
+    
+    const surveys = JSON.parse(localStorage.getItem('surveys') || '[]');
+    const responses = JSON.parse(localStorage.getItem('responses') || '[]');
+    
+    // Фильтруем опросы, назначенные этому клиенту
+    // (пока что показываем все активные опросы, позже добавим привязку)
+    const mySurveys = surveys.filter(s => s.isActive);
+    
+    availableContainer.innerHTML = '';
+    completedContainer.innerHTML = '';
+    
+    mySurveys.forEach(survey => {
+        // Проверяем, прошёл ли клиент этот опрос
+        const completed = responses.find(r => 
+            r.surveyId === survey.id && r.clientId === currentUser.id
+        );
+        
         const card = document.createElement('div');
-        card.className = 'survey-card' + (s.status === 'completed' ? ' completed' : '');
+        card.className = 'survey-card' + (completed ? ' completed' : '');
+        
+        const createdDate = new Date(survey.createdAt).toLocaleDateString('ru-RU');
+        
         card.innerHTML = `
-            <h3>${s.title}</h3>
-            <p>${s.desc}</p>
-            ${s.status === 'available' 
-                ? '<button class="btn-start" onclick="startSurvey(' + s.id + ')">Пройти</button>'
-                : '<span style="color:#6B9E7A;">✓ Пройден</span>'}
+            <h3>${survey.title}</h3>
+            <p>${survey.description || 'Без описания'}</p>
+            <div class="survey-meta">
+                <span>📅 Создан: ${createdDate}</span>
+            </div>
+            ${completed 
+                ? `<span style="color:#6B9E7A; font-weight:600;">✓ Пройден ${new Date(completed.submittedAt).toLocaleDateString('ru-RU')}</span>`
+                : `<button class="btn-start" onclick="startSurvey('${survey.linkCode}')">Пройти опрос</button>`
+            }
         `;
-        (s.status === 'available' ? available : completed).appendChild(card);
+        
+        if (completed) {
+            completedContainer.appendChild(card);
+        } else {
+            availableContainer.appendChild(card);
+        }
     });
+    
+    // Если нет опросов
+    if (availableContainer.children.length === 0) {
+        availableContainer.innerHTML = '<p style="color: #888; text-align: center; padding: 2rem;">У вас пока нет доступных опросов</p>';
+    }
+    
+    if (completedContainer.children.length === 0) {
+        completedContainer.innerHTML = '<p style="color: #888; text-align: center; padding: 2rem;">Вы ещё не прошли ни один опрос</p>';
+    }
 }
 
-function startSurvey(id) {
-    window.location.href = `survey.html?id=${id}`;
+function startSurvey(code) {
+    window.location.href = `survey.html?code=${code}`;
 }
 
 function logout() {
@@ -41,4 +72,5 @@ function logout() {
     window.location.href = 'login.html';
 }
 
+// Запуск
 renderSurveys();

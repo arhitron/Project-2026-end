@@ -53,23 +53,18 @@
             </section>
 
             <!-- Секция: Мои опросы -->
-            <section id="section-surveys" class="section">
-                <h1>Мои опросы</h1>
-                <button class="btn-primary" style="width:auto; margin-bottom:1.5rem;">
-                    + Создать новый опрос
-                </button>
-                <div id="my-surveys-list"></div>
-            </section>
-
-            <!-- Секция: Результаты -->
-            <section id="section-results" class="section">
-                <h1>Результаты клиентов</h1>
-                <div id="results-list"></div>
-            </section>
-        </main>
+   <section id="section-surveys" class="section">
+    <h1>Мои опросы</h1>
+    
+    <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem; align-items: center;">
+        <a href="create-survey.html" class="btn-primary" style="width:auto; text-decoration:none; margin:0;">
+            + Создать новый опрос
+        </a>
+        <!-- Новая кнопка-переключатель -->
+        <button id="toggle-archived" class="btn-secondary" style="padding: 0.8rem 1.5rem; border-radius: 8px; border: 1px solid #ccc; background: white; cursor: pointer;">
+            🗄 Показать архивные
+        </button>
     </div>
 
-    <script src="js/booking_calendars.js"></script>
-    <script src="js/psychologist.js"></script>
-</body>
-</html>
+    <div id="my-surveys-list"></div>
+</section>

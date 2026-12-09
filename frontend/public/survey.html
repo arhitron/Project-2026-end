@@ -3,185 +3,181 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Психологический опрос</title>
+    <title>Прохождение опроса | PsySupport</title>
+    <link rel="stylesheet" href="css/main.css">
     <style>
-        /* Базовые стили для спокойного восприятия */
-        body { font-family: 'Segoe UI', sans-serif; background: #F7F5F0; color: #333; padding: 2rem; max-width: 700px; margin: 0 auto; }
-        .question-block { background: #fff; padding: 1.5rem; border-radius: 12px; margin-bottom: 1.5rem; box-shadow: 0 2px 8px rgba(0,0,0,0.05); }
-        .question-title { font-size: 1.1rem; margin-bottom: 1rem; font-weight: 600; }
-        .required-mark { color: #d9534f; }
-        
-        /* Стили для вариантов ответов */
-        .option-label { display: flex; align-items: center; padding: 0.5rem; cursor: pointer; border-radius: 6px; transition: background 0.2s; }
-        .option-label:hover { background: #f0f0f0; }
-        .option-label input { margin-right: 10px; transform: scale(1.2); } /* Увеличенные чекбоксы для доступности */
-        
-        /* Стили для текстовых полей */
-        .text-input, .textarea-input { width: 100%; padding: 0.8rem; border: 1px solid #ccc; border-radius: 8px; font-size: 1rem; font-family: inherit; }
-        .textarea-input { min-height: 100px; resize: vertical; }
-        .text-input:focus, .textarea-input:focus { outline: none; border-color: #5B7C99; box-shadow: 0 0 0 3px rgba(91, 124, 153, 0.2); }
+        body {
+            max-width: 700px;
+            margin: 0 auto;
+            padding: 2rem;
+            background: #F7F5F0;
+            font-family: 'Segoe UI', sans-serif;
+        }
 
-        /* Кнопка отправки */
-        .submit-btn { background: #5B7C99; color: white; border: none; padding: 1rem 2rem; font-size: 1.1rem; border-radius: 8px; cursor: pointer; width: 100%; transition: background 0.2s; }
-        .submit-btn:hover { background: #4a657d; }
-        .submit-btn:disabled { background: #ccc; cursor: not-allowed; }
-        
-        .error-msg { color: #d9534f; font-size: 0.9rem; margin-top: 0.5rem; display: none; }
+        .survey-header {
+            background: white;
+            padding: 2rem;
+            border-radius: 12px;
+            margin-bottom: 2rem;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+
+        .survey-header h1 {
+            color: #5B7C99;
+            margin-bottom: 0.5rem;
+        }
+
+        .survey-header p {
+            color: #666;
+        }
+
+        .question-block {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 12px;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+
+        .question-title {
+            font-size: 1.1rem;
+            margin-bottom: 1rem;
+            font-weight: 600;
+        }
+
+        .required-mark {
+            color: #d9534f;
+        }
+
+        .option-label {
+            display: flex;
+            align-items: center;
+            padding: 0.5rem;
+            cursor: pointer;
+            border-radius: 6px;
+            transition: background 0.2s;
+        }
+
+        .option-label:hover {
+            background: #f0f0f0;
+        }
+
+        .option-label input {
+            margin-right: 10px;
+            transform: scale(1.2);
+        }
+
+        .text-input, .textarea-input {
+            width: 100%;
+            padding: 0.8rem;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-family: inherit;
+        }
+
+        .textarea-input {
+            min-height: 100px;
+            resize: vertical;
+        }
+
+        .text-input:focus, .textarea-input:focus {
+            outline: none;
+            border-color: #5B7C99;
+            box-shadow: 0 0 0 3px rgba(91, 124, 153, 0.2);
+        }
+
+        .submit-btn {
+            background: #5B7C99;
+            color: white;
+            border: none;
+            padding: 1rem 2rem;
+            font-size: 1.1rem;
+            border-radius: 8px;
+            cursor: pointer;
+            width: 100%;
+            transition: background 0.2s;
+        }
+
+        .submit-btn:hover {
+            background: #4a657d;
+        }
+
+        .submit-btn:disabled {
+            background: #8fa3b3;
+            cursor: wait;
+        }
+
+        .submit-btn.loading::after {
+            content: '';
+            display: inline-block;
+            width: 12px;
+            text-align: left;
+            animation: dots 1.5s steps(4, end) infinite;
+            vertical-align: bottom;
+        }
+
+        @keyframes dots {
+            0%, 20% { content: ''; }
+            40% { content: '.'; }
+            60% { content: '..'; }
+            80%, 100% { content: '...'; }
+        }
+
+        .error-msg {
+            color: #d9534f;
+            text-align: center;
+            margin-bottom: 1rem;
+            font-size: 1rem;
+            display: none;
+        }
+
+        .success-screen {
+            text-align: center;
+            padding: 3rem;
+            background: white;
+            border-radius: 12px;
+        }
+
+        .success-screen h2 {
+            color: #6B9E7A;
+            margin-bottom: 1rem;
+        }
+
+        .not-found {
+            text-align: center;
+            padding: 3rem;
+            background: white;
+            border-radius: 12px;
+            color: #d9534f;
+        }
     </style>
 </head>
 <body>
 
-    <h1>Анкета первичного приема</h1>
-    <p style="color: #666; margin-bottom: 2rem;">Пожалуйста, отвечайте честно. Это поможет специалисту лучше понять вашу ситуацию.</p>
+    <div id="survey-content">
+        <div class="survey-header">
+            <h1 id="survey-title">Загрузка...</h1>
+            <p id="survey-description"></p>
+        </div>
 
-    <form id="survey-form">
-        <div id="questions-container"></div>
-        <div id="global-error" class="error-msg" style="text-align: center; margin-bottom: 1rem; font-size: 1rem;"></div>
-        <button type="submit" class="submit-btn" id="submit-btn">Отправить ответы</button>
-    </form>
+        <form id="survey-form">
+            <div id="questions-container"></div>
+            <div id="global-error" class="error-msg"></div>
+            <button type="submit" class="submit-btn" id="submit-btn">Отправить ответы</button>
+        </form>
+    </div>
 
-    <script>
-        // 1. Наши данные (вопросы)
-        const surveyQuestions = [
-          {
-            id: 'q1', type: 'radio',
-            text: 'Как вы оцениваете свое текущее эмоциональное состояние?',
-            options: ['Тревожное', 'Стабильное', 'Приподнятое', 'Апатичное'],
-            required: true
-          },
-          {
-            id: 'q2', type: 'checkbox',
-            text: 'Что вас беспокоит в последнее время? (можно выбрать несколько)',
-            options: ['Проблемы со сном', 'Потеря аппетита', 'Раздражительность', 'Трудности с концентрацией'],
-            required: false
-          },
-          {
-            id: 'q3', type: 'text',
-            text: 'Ваш контактный телефон или email (необязательно)',
-            placeholder: '+7 (999) 000-00-00 или email@example.com',
-            required: false
-          },
-          {
-            id: 'q4', type: 'textarea',
-            text: 'Опишите своими словами, что вы сейчас чувствуете:',
-            placeholder: 'Напишите здесь...',
-            required: true
-          }
-        ];
+    <div id="success-screen" class="success-screen" style="display: none;">
+        <h2>✓ Спасибо за участие!</h2>
+        <p>Ваши ответы успешно отправлены специалисту.</p>
+    </div>
 
-        const container = document.getElementById('questions-container');
-        const form = document.getElementById('survey-form');
-        const globalError = document.getElementById('global-error');
-        const submitBtn = document.getElementById('submit-btn');
+    <div id="not-found" class="not-found" style="display: none;">
+        <h2>Опрос не найден</h2>
+        <p>Возможно, ссылка устарела или была удалена.</p>
+    </div>
 
-        // рендеринг
-        function renderSurvey() {
-            surveyQuestions.forEach(q => {
-                const block = document.createElement('div');
-                block.className = 'question-block';
-                
-                // Заголовок вопроса
-                const title = document.createElement('div');
-                title.className = 'question-title';
-                title.innerHTML = `${q.text} ${q.required ? '<span class="required-mark">*</span>' : ''}`;
-                block.appendChild(title);
-
-                // Генерация полей ввода в зависимости от типа
-                if (q.type === 'radio') {
-                    q.options.forEach(opt => {
-                        const label = document.createElement('label');
-                        label.className = 'option-label';
-                        label.innerHTML = `<input type="radio" name="${q.id}" value="${opt}" ${q.required ? 'required' : ''}> ${opt}`;
-                        block.appendChild(label);
-                    });
-                } 
-                else if (q.type === 'checkbox') {
-                    q.options.forEach(opt => {
-                        const label = document.createElement('label');
-                        label.className = 'option-label';
-                        // Обратите внимание: у чекбоксов имя заканчивается на [], чтобы сервер понял, что это массив
-                        label.innerHTML = `<input type="checkbox" name="${q.id}" value="${opt}"> ${opt}`;
-                        block.appendChild(label);
-                    });
-                } 
-                else if (q.type === 'text') {
-                    const input = document.createElement('input');
-                    input.type = 'text';
-                    input.name = q.id;
-                    input.className = 'text-input';
-                    input.placeholder = q.placeholder || '';
-                    if (q.required) input.required = true;
-                    block.appendChild(input);
-                } 
-                else if (q.type === 'textarea') {
-                    const textarea = document.createElement('textarea');
-                    textarea.name = q.id;
-                    textarea.className = 'textarea-input';
-                    textarea.placeholder = q.placeholder || '';
-                    if (q.required) textarea.required = true;
-                    block.appendChild(textarea);
-                }
-
-                container.appendChild(block);
-            });
-        }
-
-        // Обработка отправки формы (пакет данных)
-        form.addEventListener('submit', function(event) {
-    event.preventDefault(); 
-    
-    globalError.style.display = 'none';
-    
-    // блокировка кнопки и анимация ...
-    submitBtn.disabled = true;
-    submitBtn.textContent = 'Отправка'; // Базовый текст
-    submitBtn.classList.add('loading'); // CSS добляет анимированные точки
-
-    // сбор данных
-    const formData = new FormData(form);
-    const answersPackage = {};
-
-    surveyQuestions.forEach(q => {
-        if (q.type === 'checkbox') {
-            answersPackage[q.id] = formData.getAll(q.id); 
-        } else {
-            answersPackage[q.id] = formData.get(q.id); 
-        }
-    });
-
-    console.log('Готовый пакет:', answersPackage);
-
-    // 2. Имитация отправки на сервер (2 секунды)
-    setTimeout(() => {
-        
-        // --- ЗДЕСЬ БУДЕТ ВАШ REAL FETCH ЗАПРОС ---
-        /*
-        fetch('/api/responses', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ answers: answersPackage })
-        }).then(...)
-        */
-
-        // 3. Успешное завершение: убираем анимацию и меняем текст
-        submitBtn.classList.remove('loading');
-        submitBtn.disabled = false;
-        submitBtn.textContent = '✓ Отправлено, спасибо за прохождение!';
-        submitBtn.style.background = '#6B9E7A'; // Мягкий зеленый цвет успеха
-
-        form.reset(); // очистка формы
-
-        // (Опционально) Вернуть кнопку в исходное состояние через 3 секунды
-        setTimeout(() => {
-            submitBtn.textContent = 'Отправить ответы';
-            submitBtn.style.background = '#5B7C99';
-        }, 3000);
-
-    }, 2000); // Задержка 2 секунды для демонстрации анимации
-});
-
-        // Запуск
-        renderSurvey();
-    </script>
+    <script src="js/survey.js"></script>
 </body>
 </html>
