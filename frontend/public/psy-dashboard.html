@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <title>Кабинет специалиста | PsySupport</title>
+    <link rel="stylesheet" href="css/main.css">
+    <link rel="stylesheet" href="css/dashboard.css">
+    <link rel="stylesheet" href="css/calendar.css">
+</head>
+<body>
+    <header class="top-bar">
+        <div class="logo">🧠 PsySupport</div>
+        <div class="user-info">
+            <span id="user-name">Специалист</span>
+            <button class="btn-logout" onclick="logout()">Выйти</button>
+        </div>
+    </header>
+
+    <div class="layout">
+        <aside class="sidebar">
+            <nav>
+                <a href="#" class="nav-link active" data-section="dashboard">📊 Обзор</a>
+                <a href="#" class="nav-link" data-section="calendar">📅 Календарь</a>
+                <a href="#" class="nav-link" data-section="surveys">📝 Мои опросы</a>
+                <a href="#" class="nav-link" data-section="results">📈 Результаты</a>
+            </nav>
+        </aside>
+
+        <main class="content">
+            <!-- Секция: Обзор -->
+            <section id="section-dashboard" class="section active">
+                <h1>Добро пожаловать!</h1>
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-number" id="stat-surveys">0</div>
+                        <div class="stat-label">Активных опросов</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number" id="stat-clients">0</div>
+                        <div class="stat-label">Клиентов</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-number" id="stat-responses">0</div>
+                        <div class="stat-label">Получено ответов</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Секция: Календарь -->
+            <section id="section-calendar" class="section">
+                <h1>Календарь записей</h1>
+                <div id="calendar-container" class="calendar-wrapper"></div>
+            </section>
+
+            <!-- Секция: Мои опросы -->
+   <section id="section-surveys" class="section">
+    <h1>Мои опросы</h1>
+    
+    <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem; align-items: center;">
+        <a href="create-survey.html" class="btn-primary" style="width:auto; text-decoration:none; margin:0;">
+            + Создать новый опрос
+        </a>
+        <!-- Новая кнопка-переключатель -->
+        <button id="toggle-archived" class="btn-secondary" style="padding: 0.8rem 1.5rem; border-radius: 8px; border: 1px solid #ccc; background: white; cursor: pointer;">
+            🗄 Показать архивные
+        </button>
+    </div>
+
+    <div id="my-surveys-list"></div>
+</section>

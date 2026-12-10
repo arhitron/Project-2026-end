@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Прохождение опроса | PsySupport</title>
+    <link rel="stylesheet" href="css/main.css">
+    <style>
+        body {
+            max-width: 700px;
+            margin: 0 auto;
+            padding: 2rem;
+            background: #F7F5F0;
+            font-family: 'Segoe UI', sans-serif;
+        }
+
+        .survey-header {
+            background: white;
+            padding: 2rem;
+            border-radius: 12px;
+            margin-bottom: 2rem;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+        }
+
+        .survey-header h1 {
+            color: #5B7C99;
+            margin-bottom: 0.5rem;
+        }
+
+        .survey-header p {
+            color: #666;
+        }
+
+        .question-block {
+            background: white;
+            padding: 1.5rem;
+            border-radius: 12px;
+            margin-bottom: 1.5rem;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+        }
+
+        .question-title {
+            font-size: 1.1rem;
+            margin-bottom: 1rem;
+            font-weight: 600;
+        }
+
+        .required-mark {
+            color: #d9534f;
+        }
+
+        .option-label {
+            display: flex;
+            align-items: center;
+            padding: 0.5rem;
+            cursor: pointer;
+            border-radius: 6px;
+            transition: background 0.2s;
+        }
+
+        .option-label:hover {
+            background: #f0f0f0;
+        }
+
+        .option-label input {
+            margin-right: 10px;
+            transform: scale(1.2);
+        }
+
+        .text-input, .textarea-input {
+            width: 100%;
+            padding: 0.8rem;
+            border: 1px solid #ccc;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-family: inherit;
+        }
+
+        .textarea-input {
+            min-height: 100px;
+            resize: vertical;
+        }
+
+        .text-input:focus, .textarea-input:focus {
+            outline: none;
+            border-color: #5B7C99;
+            box-shadow: 0 0 0 3px rgba(91, 124, 153, 0.2);
+        }
+
+        .submit-btn {
+            background: #5B7C99;
+            color: white;
+            border: none;
+            padding: 1rem 2rem;
+            font-size: 1.1rem;
+            border-radius: 8px;
+            cursor: pointer;
+            width: 100%;
+            transition: background 0.2s;
+        }
+
+        .submit-btn:hover {
+            background: #4a657d;
+        }
+
+        .submit-btn:disabled {
+            background: #8fa3b3;
+            cursor: wait;
+        }
+
+        .submit-btn.loading::after {
+            content: '';
+            display: inline-block;
+            width: 12px;
+            text-align: left;
+            animation: dots 1.5s steps(4, end) infinite;
+            vertical-align: bottom;
+        }
+
+        @keyframes dots {
+            0%, 20% { content: ''; }
+            40% { content: '.'; }
+            60% { content: '..'; }
+            80%, 100% { content: '...'; }
+        }
+
+        .error-msg {
+            color: #d9534f;
+            text-align: center;
+            margin-bottom: 1rem;
+            font-size: 1rem;
+            display: none;
+        }
+
+        .success-screen {
+            text-align: center;
+            padding: 3rem;
+            background: white;
+            border-radius: 12px;
+        }
+
+        .success-screen h2 {
+            color: #6B9E7A;
+            margin-bottom: 1rem;
+        }
+
+        .not-found {
+            text-align: center;
+            padding: 3rem;
+            background: white;
+            border-radius: 12px;
+            color: #d9534f;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="survey-content">
+        <div class="survey-header">
+            <h1 id="survey-title">Загрузка...</h1>
+            <p id="survey-description"></p>
+        </div>
+
+        <form id="survey-form">
+            <div id="questions-container"></div>
+            <div id="global-error" class="error-msg"></div>
+            <button type="submit" class="submit-btn" id="submit-btn">Отправить ответы</button>
+        </form>
+    </div>
+
+    <div id="success-screen" class="success-screen" style="display: none;">
+        <h2>✓ Спасибо за участие!</h2>
+        <p>Ваши ответы успешно отправлены специалисту.</p>
+    </div>
+
+    <div id="not-found" class="not-found" style="display: none;">
+        <h2>Опрос не найден</h2>
+        <p>Возможно, ссылка устарела или была удалена.</p>
+    </div>
+
+    <script src="js/survey.js"></script>
+</body>
+</html>
