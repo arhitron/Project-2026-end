@@ -69,13 +69,14 @@ function renderMySurveys() {
                 `}
 
                 ${!hasResponses ? `
-                    <button class="btn-edit" data-id="${survey.id}">✏️ Редактировать</button>
+                    <a href="create-survey.html?id=${survey.id}" class="btn-edit" style="text-decoration:none; display:inline-block; text-align:center; padding: 0.5rem 1rem; border-radius: 6px; background: #17a2b8; color: white;">✏️ Редактировать</a>
                     <button class="btn-delete" data-id="${survey.id}">🗑 Удалить</button>
                 ` : `
                     <button class="btn-duplicate" data-id="${survey.id}">📋 Создать копию</button>
                 `}
             </div>
             ${hasResponses ? '<div class="locked-hint">🔒 Редактирование и удаление заблокированы — есть пройденные ответы</div>' : ''}
+            <button class="btn-assign" data-id="${survey.id}" style="background: #28a745 !important;">👥 Назначить</button>
         `;
 
         container.appendChild(card);
@@ -271,3 +272,66 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 });
+// Имитация базы клиентов (в будущем будет приходить с бэкенда)
+const mockClients = [
+    { id: 101, name: 'Иванов Иван Иванович', email: 'ivanov@mail.ru' },
+    { id: 102, name: 'Петрова Анна Сергеевна', email: 'petrova@mail.ru' },
+    { id: 103, name: 'Сидоров Петр Петрович', email: 'sidorov@mail.ru' }
+];
+
+let currentAssignSurveyId = null;
+
+// Функция открытия модального окна
+function openAssignModal(surveyId) {
+    const surveys = JSON.parse(localStorage.getItem('surveys') || '[]');
+    const survey = surveys.find(s => s.id === surveyId);
+    if (!survey) return;
+
+    currentAssignSurveyId = surveyId;
+    document.getElementById('assign-survey-name').textContent = survey.title;
+    
+    // Загружаем текущие назначения
+    const assignments = JSON.parse(localStorage.getItem('assignments') || '{}');
+    const assignedClientIds = assignments[surveyId] || [];
+
+    // Рендерим список клиентов
+    const list = document.getElementById('clients-list');
+    list.innerHTML = '';
+    
+    mockClients.forEach(client => {
+        const isChecked = assignedClientIds.includes(client.id) ? 'checked' : '';
+        list.innerHTML += `
+            <label style="display:flex; align-items:center; gap:0.5rem; padding:0.5rem; border-bottom:1px solid #eee; cursor:pointer;">
+                <input type="checkbox" value="${client.id}" ${isChecked}>
+                <div>
+                    <div style="font-weight:600;">${client.name}</div>
+                    <div style="font-size:0.85rem; color:#888;">${client.email}</div>
+                </div>
+            </label>
+        `;
+    });
+
+    document.getElementById('assign-modal').style.display = 'flex';
+}
+
+function closeAssignModal() {
+    document.getElementById('assign-modal').style.display = 'none';
+    currentAssignSurveyId = null;
+}
+
+function saveAssignments() {
+    const checkboxes = document.querySelectorAll('#clients-list input[type="checkbox"]:checked');
+    const selectedIds = Array.from(checkboxes).map(cb => parseInt(cb.value));
+
+    const assignments = JSON.parse(localStorage.getItem('assignments') || '{}');
+    assignments[currentAssignSurveyId] = selectedIds;
+    localStorage.setItem('assignments', JSON.stringify(assignments));
+
+    closeAssignModal();
+    alert(`Опрос назначен ${selectedIds.length} клиентам.`);
+}
+
+// Не забудьте добавить обработчик в setupSurveyButtons():
+// document.querySelectorAll('.btn-assign').forEach(btn => {
+//     btn.addEventListener('click', (e) => openAssignModal(parseInt(e.target.dataset.id)));
+// });

@@ -56,7 +56,28 @@ function renderSurvey(survey) {
                 label.innerHTML = `<input type="radio" name="${q.id}" value="${opt}" ${q.required ? 'required' : ''}> ${opt}`;
                 block.appendChild(label);
             });
-        } else if (q.type === 'checkbox') {
+        } else if (q.type === 'likert') {
+    const likertContainer = document.createElement('div');
+    likertContainer.className = 'likert-scale';
+    
+    q.options.forEach((opt, index) => {
+        const label = document.createElement('label');
+        label.className = 'likert-option';
+        
+        // Генерируем уникальный ID для связи input и label
+        const inputId = `${q.id}_${index}`;
+        
+        label.innerHTML = `
+            <input type="radio" name="${q.id}" value="${opt}" id="${inputId}" ${q.required ? 'required' : ''}>
+            <span class="likert-text">${opt}</span>
+        `;
+        
+        likertContainer.appendChild(label);
+    });
+    
+    block.appendChild(likertContainer);
+} 
+        else if (q.type === 'checkbox') {
             q.options.forEach(opt => {
                 const label = document.createElement('label');
                 label.className = 'option-label';

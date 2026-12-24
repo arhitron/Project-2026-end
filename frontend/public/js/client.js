@@ -15,16 +15,18 @@ function renderSurveys() {
     
     const surveys = JSON.parse(localStorage.getItem('surveys') || '[]');
     const responses = JSON.parse(localStorage.getItem('responses') || '[]');
-    
-    // Фильтруем опросы, назначенные этому клиенту
-    // (пока что показываем все активные опросы, позже добавим привязку)
-    const mySurveys = surveys.filter(s => s.isActive);
-    
+    const assignments = JSON.parse(localStorage.getItem('assignments') || '{}');
+
     availableContainer.innerHTML = '';
     completedContainer.innerHTML = '';
     
+    // Фильтруем: показываем только активные опросы, назначенные текущему клиенту
+    const mySurveys = surveys.filter(s => {
+        const assignedTo = assignments[s.id] || [];
+        return s.isActive && !s.isArchived && assignedTo.includes(currentUser.id);
+    });
+    
     mySurveys.forEach(survey => {
-        // Проверяем, прошёл ли клиент этот опрос
         const completed = responses.find(r => 
             r.surveyId === survey.id && r.clientId === currentUser.id
         );
@@ -53,9 +55,8 @@ function renderSurveys() {
         }
     });
     
-    // Если нет опросов
     if (availableContainer.children.length === 0) {
-        availableContainer.innerHTML = '<p style="color: #888; text-align: center; padding: 2rem;">У вас пока нет доступных опросов</p>';
+        availableContainer.innerHTML = '<p style="color: #888; text-align: center; padding: 2rem;">Вам пока не назначено ни одного опроса</p>';
     }
     
     if (completedContainer.children.length === 0) {

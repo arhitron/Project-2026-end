@@ -73,7 +73,7 @@ function loginUser(user) {
 
     // Редирект в зависимости от роли
     if (user.role === 'psychologist') {
-        window.location.href = 'psychologist-dashboard.html';
+        window.location.href = 'psy-dashboard.html';
     } else {
         window.location.href = 'client-dashboard.html';
     }

@@ -6,6 +6,76 @@
     <title>Прохождение опроса | PsySupport</title>
     <link rel="stylesheet" href="css/main.css">
     <style>
+        /* Контейнер шкалы */
+.likert-scale {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    margin-top: 0.5rem;
+}
+
+/* Отдельный вариант ответа */
+.likert-option {
+    display: flex;
+    align-items: center;
+    padding: 0.8rem 1rem;
+    background: #f9f9f9;
+    border: 2px solid transparent;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+/* Эффект при наведении */
+.likert-option:hover {
+    background: #f0f5f9;
+    border-color: #d0e0eb;
+}
+
+/* Выбранный вариант */
+.likert-option:has(input:checked) {
+    background: #e8f0f7;
+    border-color: #5B7C99;
+    font-weight: 600;
+}
+
+/* Скрываем стандартную радио-кнопку */
+.likert-option input[type="radio"] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 20px;
+    height: 20px;
+    border: 2px solid #aaa;
+    border-radius: 50%;
+    margin-right: 12px;
+    position: relative;
+    flex-shrink: 0;
+    transition: all 0.2s;
+}
+
+/* Точка внутри выбранной радио-кнопки */
+.likert-option input[type="radio"]:checked {
+    border-color: #5B7C99;
+    background: #5B7C99;
+}
+
+.likert-option input[type="radio"]:checked::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 8px;
+    height: 8px;
+    background: white;
+    border-radius: 50%;
+}
+
+/* Текст варианта */
+.likert-text {
+    font-size: 1rem;
+    color: #333;
+}
         body {
             max-width: 700px;
             margin: 0 auto;

@@ -1,6 +1,8 @@
-// js/admin.js — Конструктор опросов (без ES6 модулей)
+// js/admin.js — Конструктор опросов
 
-// Проверка авторизации
+// ============================================
+// ПРОВЕРКА АВТОРИЗАЦИИ
+// ============================================
 const currentUser = JSON.parse(localStorage.getItem('currentUser'));
 if (!currentUser || currentUser.role !== 'psychologist') {
     window.location.href = 'login.html';
@@ -8,7 +10,9 @@ if (!currentUser || currentUser.role !== 'psychologist') {
 
 document.getElementById('user-name').textContent = currentUser.name;
 
-// Библиотека шаблонов вопросов (в будущем будет приходить с бэкенда)
+// ============================================
+// БИБЛИОТЕКА ШАБЛОНОВ ВОПРОСОВ
+// ============================================
 const questionTemplates = [
     {
         id: 1,
@@ -44,19 +48,71 @@ const questionTemplates = [
         type: 'checkbox',
         text: 'Какие симптомы вы испытываете? (можно выбрать несколько)',
         options: ['Тревога', 'Депрессия', 'Бессонница', 'Раздражительность', 'Апатия']
+    },
+    {
+        id: 7,
+        type: 'likert',
+        text: 'Я часто чувствую себя подавленным без видимой причины',
+        options: [
+            'Категорически соглашаюсь',
+            'Склоняюсь согласиться',
+            'Не могу ответить',
+            'Склоняюсь не согласиться',
+            'Категорически не соглашаюсь'
+        ]
     }
 ];
 
-// Массив вопросов текущего опроса
+// ============================================
+// СОСТОЯНИЕ КОНСТРУКТОРА (объявляется ОДИН РАЗ!)
+// ============================================
 let currentSurveyQuestions = [];
+let isEditing = false;
+let editingId = null;
 
-// Инициализация
+// ============================================
+// ИНИЦИАЛИЗАЦИЯ
+// ============================================
 document.addEventListener('DOMContentLoaded', () => {
+    checkEditMode();
     renderTemplates();
     setupEventListeners();
 });
 
-// Отрисовка библиотеки шаблонов
+// ============================================
+// РЕЖИМ РЕДАКТИРОВАНИЯ
+// ============================================
+function checkEditMode() {
+    const urlParams = new URLSearchParams(window.location.search);
+    const id = urlParams.get('id');
+
+    if (id) {
+        isEditing = true;
+        editingId = parseInt(id);
+        
+        const surveys = JSON.parse(localStorage.getItem('surveys') || '[]');
+        const survey = surveys.find(s => s.id === editingId);
+
+        if (survey) {
+            document.querySelector('h1').textContent = 'Редактирование опроса';
+            document.getElementById('create-survey').textContent = 'Сохранить изменения';
+            
+            document.getElementById('survey-title').value = survey.title;
+            document.getElementById('survey-desc').value = survey.description || '';
+            
+            // Глубокое копирование вопросов
+            currentSurveyQuestions = survey.questions.map(q => ({...q}));
+            renderSelectedQuestions();
+        } else {
+            alert('Опрос не найден');
+            window.location.href = 'psy-dashboard.html';
+        }
+    }
+}
+
+// ============================================
+// РЕНДЕРИНГ ШАБЛОНОВ
+// ============================================
 function renderTemplates() {
     const container = document.getElementById('templates-list');
     container.innerHTML = '';
@@ -79,7 +135,6 @@ function renderTemplates() {
         container.appendChild(card);
     });
 
-    // Обработчики кнопок "Добавить"
     document.querySelectorAll('.btn-add').forEach(btn => {
         btn.addEventListener('click', (e) => {
             const templateId = parseInt(e.target.dataset.id);
@@ -88,13 +143,15 @@ function renderTemplates() {
     });
 }
 
-// Добавление вопроса из шаблона
+// ============================================
+// ДОБАВЛЕНИЕ ВОПРОСА ИЗ ШАБЛОНА
+// ============================================
 function addQuestionFromTemplate(templateId) {
     const template = questionTemplates.find(t => t.id === templateId);
     if (!template) return;
 
     const question = {
-        id: Date.now(),
+        id: Date.now() + Math.random(),
         templateId: template.id,
         type: template.type,
         text: template.text,
@@ -109,22 +166,24 @@ function addQuestionFromTemplate(templateId) {
     renderSelectedQuestions();
 }
 
-// Добавление кастомного вопроса
+// ============================================
+// ДОБАВЛЕНИЕ КАСТОМНОГО ВОПРОСА
+// ============================================
 function addCustomQuestion() {
-    const type = prompt('Тип вопроса (radio, checkbox, text, textarea, scale):', 'text');
+    const type = prompt('Тип вопроса (radio, checkbox, text, textarea, scale, likert):', 'text');
     if (!type) return;
 
     const text = prompt('Текст вопроса:');
     if (!text) return;
 
     let options = null;
-    if (type === 'radio' || type === 'checkbox') {
+    if (type === 'radio' || type === 'checkbox' || type === 'likert') {
         const optionsStr = prompt('Варианты ответа (через запятую):');
         options = optionsStr ? optionsStr.split(',').map(o => o.trim()) : [];
     }
 
     const question = {
-        id: Date.now(),
+        id: Date.now() + Math.random(),
         templateId: null,
         type: type,
         text: text,
@@ -139,7 +198,9 @@ function addCustomQuestion() {
     renderSelectedQuestions();
 }
 
-// Отрисовка выбранных вопросов
+// ============================================
+// РЕНДЕРИНГ ВЫБРАННЫХ ВОПРОСОВ
+// ============================================
 function renderSelectedQuestions() {
     const container = document.getElementById('questions-container');
     container.innerHTML = '';
@@ -173,7 +234,6 @@ function renderSelectedQuestions() {
         container.appendChild(block);
     });
 
-    // Обработчики удаления
     document.querySelectorAll('.btn-remove').forEach(btn => {
         btn.addEventListener('click', (e) => {
             const index = parseInt(e.target.dataset.index);
@@ -181,7 +241,6 @@ function renderSelectedQuestions() {
         });
     });
 
-    // Обработчики переключения обязательности
     document.querySelectorAll('.required-toggle').forEach(checkbox => {
         checkbox.addEventListener('change', (e) => {
             const index = parseInt(e.target.dataset.index);
@@ -190,15 +249,18 @@ function renderSelectedQuestions() {
     });
 }
 
-// Удаление вопроса
+// ============================================
+// УДАЛЕНИЕ ВОПРОСА
+// ============================================
 function removeQuestion(index) {
     currentSurveyQuestions.splice(index, 1);
-    // Пересчитываем порядок
     currentSurveyQuestions.forEach((q, i) => q.order = i);
     renderSelectedQuestions();
 }
 
-// Создание опроса
+// ============================================
+// СОЗДАНИЕ / СОХРАНЕНИЕ ОПРОСА
+// ============================================
 function createSurvey() {
     const title = document.getElementById('survey-title').value.trim();
     const description = document.getElementById('survey-desc').value.trim();
@@ -213,33 +275,47 @@ function createSurvey() {
         return;
     }
 
-    // Генерируем уникальный код ссылки
-    const linkCode = generateRandomCode(8);
-    const accessKey = generateRandomCode(16);
-
-    // Создаём объект опроса
-    const survey = {
-        id: Date.now(),
-        psychologistId: currentUser.id,
-        title: title,
-        description: description,
-        linkCode: linkCode,
-        accessKey: accessKey,
-        questions: currentSurveyQuestions,
-        createdAt: new Date().toISOString(),
-        isActive: true
-    };
-
-    // Сохраняем в localStorage (пока нет бэкенда)
     const surveys = JSON.parse(localStorage.getItem('surveys') || '[]');
-    surveys.push(survey);
-    localStorage.setItem('surveys', JSON.stringify(surveys));
 
-    // Показываем результат
-    showSuccess(linkCode, accessKey);
+    if (isEditing) {
+        // РЕЖИМ РЕДАКТИРОВАНИЯ
+        const index = surveys.findIndex(s => s.id === editingId);
+        if (index !== -1) {
+            surveys[index].title = title;
+            surveys[index].description = description;
+            surveys[index].questions = currentSurveyQuestions;
+            surveys[index].updatedAt = new Date().toISOString();
+        }
+        localStorage.setItem('surveys', JSON.stringify(surveys));
+        alert('Опрос успешно обновлен!');
+        window.location.href = 'psy-dashboard.html';
+    } else {
+        // РЕЖИМ СОЗДАНИЯ
+        const linkCode = generateRandomCode(8);
+        const accessKey = generateRandomCode(16);
+
+        const survey = {
+            id: Date.now(),
+            psychologistId: currentUser.id,
+            title: title,
+            description: description,
+            linkCode: linkCode,
+            accessKey: accessKey,
+            questions: currentSurveyQuestions,
+            createdAt: new Date().toISOString(),
+            isActive: true,
+            isArchived: false
+        };
+
+        surveys.push(survey);
+        localStorage.setItem('surveys', JSON.stringify(surveys));
+        showSuccess(linkCode, accessKey);
+    }
 }
 
-// Показ успешного создания
+// ============================================
+// ПОКАЗ УСПЕХА
+// ============================================
 function showSuccess(linkCode, accessKey) {
     const message = `
 ✅ Опрос успешно создан!
@@ -250,19 +326,20 @@ http://localhost:3000/survey.html?code=${linkCode}
 🔑 Ключ для просмотра результатов:
 ${accessKey}
 
-⚠️ Сохраните ключ доступа! Он понадобится для просмотра ответов.
+⚠️ Сохраните ключ доступа!
     `;
     
     alert(message);
     
-    // Очищаем форму
     document.getElementById('survey-title').value = '';
     document.getElementById('survey-desc').value = '';
     currentSurveyQuestions = [];
     renderSelectedQuestions();
 }
 
-// Генерация случайного кода
+// ============================================
+// ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+// ============================================
 function generateRandomCode(length) {
     const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
     let result = '';
@@ -272,14 +349,14 @@ function generateRandomCode(length) {
     return result;
 }
 
-// Вспомогательные функции
 function getIconForType(type) {
     const icons = {
         'radio': '🔘',
         'checkbox': '☑️',
         'text': '📝',
         'textarea': '📄',
-        'scale': '📊'
+        'scale': '📊',
+        'likert': '⚖️'
     };
     return icons[type] || '❓';
 }
@@ -290,12 +367,15 @@ function getTypeName(type) {
         'checkbox': 'Несколько вариантов',
         'text': 'Короткий текст',
         'textarea': 'Длинный текст',
-        'scale': 'Шкала'
+        'scale': 'Шкала 1-10',
+        'likert': 'Шкала Лайкерта'
     };
     return names[type] || type;
 }
 
-// Настройка обработчиков
+// ============================================
+// ОБРАБОТЧИКИ СОБЫТИЙ
+// ============================================
 function setupEventListeners() {
     document.getElementById('add-custom-question').addEventListener('click', addCustomQuestion);
     document.getElementById('create-survey').addEventListener('click', createSurvey);
