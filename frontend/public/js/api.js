@@ -1,54 +1,8 @@
-// js/api.js — Единый слой данных (переключатель localStorage <-> Backend API)
+// js/api.js — Единый слой данных: все обращения к бэкенду PsySupport
 
 (function () {
-    const USE_BACKEND = false;
+    const USE_BACKEND = true;
     const API_BASE = '/api';
-
-    const DEFAULT_SPECIALISTS = [
-        { id: 1, name: 'Иванов Иван Иванович', specialization: 'Работа с утратой', rating: 95 },
-        { id: 2, name: 'Петрова Анна Сергеевна', specialization: 'Кризисная психология', rating: 88 },
-        { id: 3, name: 'Сидоров Алексей Петрович', specialization: 'Работа с травмой', rating: 92 },
-        { id: 4, name: 'Кузнецова Мария Ивановна', specialization: 'Детская психология', rating: 85 }
-    ];
-
-    const DEFAULT_EXERCISES = [
-        {
-            id: 1,
-            title: 'Дыхание 4-7-8',
-            exercise_type: 'Дыхание',
-            content: 'Сделайте спокойный вдох носом на 4 счёта, задержите дыхание на 7 счётов и плавно выдохните ртом на 8 счётов. Повторите 4 цикла.',
-            duration: 300
-        },
-        {
-            id: 2,
-            title: 'Заземление 5-4-3-2-1',
-            exercise_type: 'Заземление',
-            content: 'Оглядитесь вокруг и мысленно назовите: 5 предметов, которые вы видите; 4 звука, которые слышите; 3 тактильных ощущения; 2 запаха; 1 вкус.',
-            duration: 180
-        },
-        {
-            id: 3,
-            title: 'Прогрессивная релаксация',
-            exercise_type: 'Релаксация',
-            content: 'Поочерёдно напрягайте на 5 секунд и затем полностью расслабляйте группы мышц: кисти, плечи, лицо, живот, ноги.',
-            duration: 600
-        },
-        {
-            id: 4,
-            title: 'Медитация на дыхание',
-            exercise_type: 'Медитация',
-            content: 'Сядьте удобно, закройте глаза или опустите взгляд и мягко наблюдайте за естественным ритмом вдоха и выдоха в течение 5–10 минут.',
-            duration: 600
-        }
-    ];
-
-    const DEFAULT_CHECKLISTS = [
-        { id: 1, title: 'Что сделать в первый день', category: 'Первые дни' },
-        { id: 2, title: 'Что сделать в первую неделю', category: 'Первые дни' },
-        { id: 3, title: 'Какие документы нужны', category: 'Документы' },
-        { id: 4, title: 'Куда обращаться за поддержкой', category: 'Документы' },
-        { id: 5, title: 'Как бережно поговорить с близкими и детьми', category: 'Поддержка' }
-    ];
 
     const PRESET_SURVEYS = [
         {
@@ -138,146 +92,229 @@
         }
     ];
 
-    function readLS(key, fallback) {
-        try {
-            const raw = localStorage.getItem(key);
-            return raw ? JSON.parse(raw) : fallback;
-        } catch {
-            return fallback;
-        }
-    }
-
-    function writeLS(key, value) {
-        localStorage.setItem(key, JSON.stringify(value));
-    }
-
     function getToken() {
         return localStorage.getItem('authToken') || '';
     }
 
+    function saveSession(token, user) {
+        if (token) localStorage.setItem('authToken', token);
+        if (user) localStorage.setItem('currentUser', JSON.stringify(user));
+    }
+
+    function clearSession() {
+        localStorage.removeItem('authToken');
+        localStorage.removeItem('currentUser');
+    }
+
     async function request(path, options = {}) {
-        const res = await fetch(`${API_BASE}${path}`, {
-            ...options,
-            headers: {
-                'Content-Type': 'application/json',
-                ...(getToken() ? { Authorization: `Bearer ${getToken()}` } : {}),
-                ...(options.headers || {})
-            }
-        });
-        return res.json();
+        const headers = {
+            'Content-Type': 'application/json',
+            ...(options.headers || {})
+        };
+
+        const token = getToken();
+        if (token) headers.Authorization = `Bearer ${token}`;
+
+        const response = await fetch(`${API_BASE}${path}`, { ...options, headers });
+
+        let data = null;
+        try {
+            data = await response.json();
+        } catch {
+            data = null;
+        }
+
+        if (!response.ok) {
+            const error = new Error((data && data.error) || `Ошибка запроса (${response.status})`);
+            error.status = response.status;
+            error.data = data;
+            throw error;
+        }
+
+        return data;
+    }
+
+    function normalizeUser(data) {
+        const user = (data && data.user) || data || {};
+        return {
+            id: user.id !== undefined ? user.id : user.user_id,
+            name: user.name || user.full_name || user.nickname || user.email,
+            email: user.email,
+            role: user.role || 'client'
+        };
     }
 
     window.PsyAPI = {
         USE_BACKEND,
         PRESET_SURVEYS,
 
-        getSpecialists() {
-            const users = readLS('users', []);
-            const registered = users
-                .filter(u => u.role === 'psychologist')
-                .map(u => ({
-                    id: u.id,
-                    name: u.name,
-                    specialization: 'Психолог-консультант',
-                    rating: 90
-                }));
-
-            const list = [...registered];
-            DEFAULT_SPECIALISTS.forEach(spec => {
-                if (!list.some(s => s.name === spec.name)) {
-                    list.push(spec);
-                }
+        // --- авторизация ---
+        async login(email, password) {
+            const data = await request('/auth/login', {
+                method: 'POST',
+                body: JSON.stringify({ email, password })
             });
-            return list;
+            const user = normalizeUser(data);
+            saveSession(data.token, user);
+            return user;
         },
 
+        async register({ name, email, password, role }) {
+            const data = await request('/auth/register', {
+                method: 'POST',
+                body: JSON.stringify({ full_name: name, email, password, role })
+            });
+            const user = normalizeUser(data);
+            saveSession(data.token, user);
+            return user;
+        },
+
+        async getCurrentUser() {
+            const data = await request('/auth/profile');
+            const user = normalizeUser(data);
+            saveSession(null, user);
+            return user;
+        },
+
+        logout() {
+            clearSession();
+        },
+
+        // --- справочники ---
+        async getSpecialists() {
+            return request('/psychologists');
+        },
+
+        async getClients() {
+            return request('/clients');
+        },
+
+        // --- опросы ---
         async getSurveys() {
-            if (USE_BACKEND) return request('/surveys');
-            return readLS('surveys', []);
+            return request('/surveys');
         },
 
-        saveSurveys(surveys) {
-            writeLS('surveys', surveys);
+        async getSurveyById(id) {
+            return request(`/surveys/${id}`);
         },
 
-        async getSurveyByCode(linkCode) {
-            if (USE_BACKEND) return request(`/surveys/${linkCode}`);
-            const surveys = readLS('surveys', []);
-            return surveys.find(s => s.linkCode === linkCode && s.isActive) || null;
+        async getSurveyByCode(code) {
+            return request(`/surveys/code/${encodeURIComponent(code)}`);
+        },
+
+        async createSurvey(payload) {
+            return request('/surveys', {
+                method: 'POST',
+                body: JSON.stringify(payload)
+            });
+        },
+
+        async updateSurvey(id, payload) {
+            return request(`/surveys/${id}`, {
+                method: 'PATCH',
+                body: JSON.stringify(payload)
+            });
+        },
+
+        async deleteSurvey(id) {
+            return request(`/surveys/${id}`, { method: 'DELETE' });
+        },
+
+        async duplicateSurvey(id) {
+            return request(`/surveys/${id}/duplicate`, { method: 'POST' });
+        },
+
+        async getAssignedSurveys() {
+            return request('/surveys/assigned/me');
+        },
+
+        async getAssignments(id) {
+            const data = await request(`/surveys/${id}/clients`);
+            return data.clientIds || [];
+        },
+
+        async saveAssignments(id, clientIds) {
+            const data = await request(`/surveys/${id}/clients`, {
+                method: 'PUT',
+                body: JSON.stringify({ clientIds })
+            });
+            return data.clientIds || [];
+        },
+
+        // --- ответы ---
+        async getResponses() {
+            return request('/responses');
+        },
+
+        async getResponsesBySurvey(id) {
+            return request(`/surveys/${id}/responses`);
         },
 
         async submitResponse(response) {
-            if (USE_BACKEND) {
-                return request('/responses', { method: 'POST', body: JSON.stringify(response) });
-            }
-            const responses = readLS('responses', []);
-            responses.push(response);
-            writeLS('responses', responses);
-            return response;
+            return request('/responses', {
+                method: 'POST',
+                body: JSON.stringify({
+                    surveyCode: response.surveyCode,
+                    surveyId: response.surveyId,
+                    answers: response.answers
+                })
+            });
         },
 
-        getResponses() {
-            return readLS('responses', []);
+        // --- график и записи ---
+        async getSchedule(userId) {
+            return request(`/schedules/${userId}`);
         },
 
-        getAppointments() {
-            return readLS('appointments', null);
+        async saveSchedule(schedule) {
+            const data = await request('/schedules/me', {
+                method: 'PUT',
+                body: JSON.stringify(schedule)
+            });
+            return data.schedule;
         },
 
-        saveAppointments(list) {
-            writeLS('appointments', list);
+        async getBookings() {
+            return request('/bookings');
         },
 
-        getSchedule(specialistId) {
-            const schedules = readLS('schedules', {});
-            return schedules[specialistId] || {
-                workDays: [1, 2, 3, 4, 5],
-                startHour: '09:00',
-                endHour: '18:00',
-                slotMinutes: 60
-            };
+        async getBusySlots(specialistId) {
+            return request(`/bookings/busy/${specialistId}`);
         },
 
-        saveSchedule(specialistId, schedule) {
-            const schedules = readLS('schedules', {});
-            schedules[specialistId] = schedule;
-            writeLS('schedules', schedules);
+        async createBooking(payload) {
+            const data = await request('/bookings', {
+                method: 'POST',
+                body: JSON.stringify(payload)
+            });
+            return data.booking;
         },
 
+        async updateBooking(id, date, time) {
+            const data = await request(`/bookings/${id}`, {
+                method: 'PATCH',
+                body: JSON.stringify({ date, time })
+            });
+            return data.booking;
+        },
+
+        async cancelBooking(id) {
+            return request(`/bookings/${id}`, { method: 'DELETE' });
+        },
+
+        // --- самопомощь ---
         async getExercises() {
-            if (USE_BACKEND) return request('/exercises');
-            const stored = readLS('exercises', null);
-            if (stored) return stored;
-            writeLS('exercises', DEFAULT_EXERCISES);
-            return DEFAULT_EXERCISES;
+            return request('/exercises');
         },
 
-        async getChecklists(clientId) {
-            if (USE_BACKEND) return request('/checklists');
-            let items = readLS('checklists', null);
-            if (!items) {
-                items = DEFAULT_CHECKLISTS;
-                writeLS('checklists', items);
-            }
-            const progress = readLS('checklist_progress', {});
-            const completedIds = progress[clientId] || [];
-            return items.map(item => ({
-                ...item,
-                isCompleted: completedIds.includes(item.id)
-            }));
+        async getChecklists() {
+            return request('/checklists');
         },
 
-        toggleChecklistItem(clientId, checklistId) {
-            const progress = readLS('checklist_progress', {});
-            const current = new Set(progress[clientId] || []);
-            if (current.has(checklistId)) {
-                current.delete(checklistId);
-            } else {
-                current.add(checklistId);
-            }
-            progress[clientId] = Array.from(current);
-            writeLS('checklist_progress', progress);
-            return current.has(checklistId);
+        async toggleChecklistItem(id, isCompleted) {
+            return isCompleted
+                ? request(`/checklists/${id}/progress`, { method: 'POST' })
+                : request(`/checklists/${id}/progress`, { method: 'DELETE' });
         }
     };
 })();

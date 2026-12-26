@@ -3,6 +3,22 @@ const router = express.Router();
 const authMiddleware = require('../middleware/auth');
 
 module.exports = (storage) => {
+    // Все чек-листы с прогрессом текущего пользователя
+    router.get('/', authMiddleware, async (req, res) => {
+        try {
+            const rows = await storage.getChecklistsWithProgress(req.userId);
+            res.json(rows.map(row => ({
+                id: row.id,
+                title: row.title,
+                category: row.category,
+                isCompleted: Boolean(row.is_completed),
+                completedAt: row.completed_at || null
+            })));
+        } catch (err) {
+            res.status(400).json({ error: err.message });
+        }
+    });
+
     // Прогресс по конкретному чек-листу
     router.get('/:id/progress', authMiddleware, async (req, res) => {
         try {

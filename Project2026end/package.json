@@ -4,6 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "start": "node server.js",
+    "migrate": "node db/init_surveys.js",
+    "seed": "node db/seed_surveys.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],

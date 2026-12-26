@@ -7,57 +7,52 @@ if (!currentUser || currentUser.role !== 'client') {
 
 document.getElementById('user-name').textContent = currentUser.name;
 
-function renderSurveys() {
+async function renderSurveys() {
     const availableContainer = document.getElementById('available-surveys');
     const completedContainer = document.getElementById('completed-surveys');
 
-    const surveys = JSON.parse(localStorage.getItem('surveys') || '[]');
-    const responses = JSON.parse(localStorage.getItem('responses') || '[]');
-    const assignments = JSON.parse(localStorage.getItem('assignments') || '{}');
+    try {
+        const surveys = await PsyAPI.getAssignedSurveys();
 
-    availableContainer.innerHTML = '';
-    completedContainer.innerHTML = '';
+        availableContainer.innerHTML = '';
+        completedContainer.innerHTML = '';
 
-    const mySurveys = surveys.filter(s => {
-        const assignedTo = assignments[s.id] || [];
-        return s.isActive && !s.isArchived && assignedTo.includes(currentUser.id);
-    });
+        surveys.forEach(survey => {
+            const completed = survey.isCompleted;
 
-    mySurveys.forEach(survey => {
-        const completed = responses.find(r =>
-            r.surveyId === survey.id && r.clientId === currentUser.id
-        );
+            const card = document.createElement('div');
+            card.className = 'survey-card' + (completed ? ' completed' : '');
 
-        const card = document.createElement('div');
-        card.className = 'survey-card' + (completed ? ' completed' : '');
+            const createdDate = new Date(survey.createdAt).toLocaleDateString('ru-RU');
 
-        const createdDate = new Date(survey.createdAt).toLocaleDateString('ru-RU');
-
-        card.innerHTML = `
+            card.innerHTML = `
             <h3>${survey.title}</h3>
             <p>${survey.description || 'Без описания'}</p>
             <div class="survey-meta">
                 <span>📅 Создан: ${createdDate}</span>
             </div>
             ${completed
-                ? `<span class="completed-badge">✓ Пройден ${new Date(completed.submittedAt).toLocaleDateString('ru-RU')}</span>`
-                : `<button type="button" class="btn-primary" onclick="startSurvey('${survey.linkCode}')">Пройти опрос</button>`
-            }
+                    ? `<span class="completed-badge">✓ Пройден ${new Date(survey.completedAt || survey.createdAt).toLocaleDateString('ru-RU')}</span>`
+                    : `<button type="button" class="btn-primary" onclick="startSurvey('${survey.linkCode}')">Пройти опрос</button>`
+                }
         `;
 
-        if (completed) {
-            completedContainer.appendChild(card);
-        } else {
-            availableContainer.appendChild(card);
+            if (completed) {
+                completedContainer.appendChild(card);
+            } else {
+                availableContainer.appendChild(card);
+            }
+        });
+
+        if (availableContainer.children.length === 0) {
+            availableContainer.innerHTML = '<p class="empty-state">Вам пока не назначено ни одного опроса</p>';
         }
-    });
 
-    if (availableContainer.children.length === 0) {
-        availableContainer.innerHTML = '<p class="empty-state">Вам пока не назначено ни одного опроса</p>';
-    }
-
-    if (completedContainer.children.length === 0) {
-        completedContainer.innerHTML = '<p class="empty-state">Вы ещё не прошли ни один опрос</p>';
+        if (completedContainer.children.length === 0) {
+            completedContainer.innerHTML = '<p class="empty-state">Вы ещё не прошли ни один опрос</p>';
+        }
+    } catch (err) {
+        availableContainer.innerHTML = `<p class="empty-state">${err.message || 'Не удалось загрузить опросы'}</p>`;
     }
 }
 
@@ -66,6 +61,7 @@ function startSurvey(code) {
 }
 
 function logout() {
+    PsyAPI.logout();
     localStorage.removeItem('currentUser');
     window.location.href = 'login.html';
 }
@@ -77,44 +73,61 @@ async function renderSelfHelp() {
     const exercisesContainer = document.getElementById('exercises-list');
 
     if (checklistsContainer) {
-        const items = await PsyAPI.getChecklists(currentUser.id);
-        checklistsContainer.innerHTML = '';
-        items.forEach(item => {
-            const label = document.createElement('label');
-            label.className = 'checklist-item' + (item.isCompleted ? ' done' : '');
-            label.innerHTML = `
+        try {
+            const items = await PsyAPI.getChecklists();
+            checklistsContainer.innerHTML = '';
+            items.forEach(item => {
+                const label = document.createElement('label');
+                label.className = 'checklist-item' + (item.isCompleted ? ' done' : '');
+                label.innerHTML = `
                 <input type="checkbox" ${item.isCompleted ? 'checked' : ''}>
                 <div>
                     <div class="checklist-title">${item.title}</div>
                     <div class="checklist-category">${item.category}</div>
                 </div>
             `;
-            label.querySelector('input').addEventListener('change', (e) => {
-                PsyAPI.toggleChecklistItem(currentUser.id, item.id);
-                label.classList.toggle('done', e.target.checked);
+                label.querySelector('input').addEventListener('change', async (e) => {
+                    try {
+                        await PsyAPI.toggleChecklistItem(item.id, e.target.checked);
+                        label.classList.toggle('done', e.target.checked);
+                    } catch (err) {
+                        e.target.checked = !e.target.checked;
+                        if (typeof showToast === 'function') {
+                            showToast(err.message || 'Не удалось сохранить отметку', 'warning');
+                        }
+                    }
+                });
+                checklistsContainer.appendChild(label);
             });
-            checklistsContainer.appendChild(label);
-        });
+        } catch (err) {
+            checklistsContainer.innerHTML = `<p class="empty-state">${err.message || 'Не удалось загрузить чек-листы'}</p>`;
+        }
     }
 
     if (exercisesContainer) {
-        const exercises = await PsyAPI.getExercises();
-        exercisesContainer.innerHTML = '';
-        exercises.forEach(ex => {
-            const mins = Math.max(1, Math.round((ex.duration || 180) / 60));
-            const card = document.createElement('div');
-            card.className = 'exercise-card';
-            card.innerHTML = `
+        try {
+            const exercises = await PsyAPI.getExercises();
+            exercisesContainer.innerHTML = '';
+            exercises.forEach(ex => {
+                const mins = Math.max(1, Math.round((ex.duration || 180) / 60));
+                const card = document.createElement('div');
+                card.className = 'exercise-card';
+                card.innerHTML = `
                 <div class="exercise-header">
                     <strong>${ex.title}</strong>
                     <span class="template-type">${ex.exercise_type} • ${mins} мин</span>
                 </div>
                 <p class="exercise-text">${ex.content}</p>
             `;
-            exercisesContainer.appendChild(card);
-        });
+                exercisesContainer.appendChild(card);
+            });
+        } catch (err) {
+            exercisesContainer.innerHTML = `<p class="empty-state">${err.message || 'Не удалось загрузить упражнения'}</p>`;
+        }
     }
 }
 
-renderSurveys();
-renderSelfHelp();
+if (currentUser) {
+    renderSurveys();
+    renderSelfHelp();
+}

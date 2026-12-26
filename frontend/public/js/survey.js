@@ -230,9 +230,12 @@ async function initSurveyPage() {
         return;
     }
 
-    const survey = window.PsyAPI
-        ? await PsyAPI.getSurveyByCode(surveyCode)
-        : (JSON.parse(localStorage.getItem('surveys') || '[]').find(s => s.linkCode === surveyCode && s.isActive) || null);
+    let survey = null;
+    try {
+        survey = await PsyAPI.getSurveyByCode(surveyCode);
+    } catch {
+        survey = null;
+    }
 
     if (!survey) {
         notFoundScreen.style.display = 'block';
@@ -264,12 +267,15 @@ surveyForm.addEventListener('submit', async function (event) {
         submittedAt: new Date().toISOString()
     };
 
-    if (window.PsyAPI) {
+    try {
         await PsyAPI.submitResponse(response);
-    } else {
-        const responses = JSON.parse(localStorage.getItem('responses') || '[]');
-        responses.push(response);
-        localStorage.setItem('responses', JSON.stringify(responses));
+    } catch (err) {
+        globalError.textContent = err.message || 'Не удалось отправить ответы. Попробуйте ещё раз.';
+        globalError.style.display = 'block';
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Отправить ответы';
+        submitBtn.classList.remove('loading');
+        return;
     }
 
     localStorage.removeItem(getDraftKey(activeSurvey.id));

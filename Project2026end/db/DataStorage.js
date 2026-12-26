@@ -1,4 +1,6 @@
 const sqlite3 = require('sqlite3');
+const fs = require('fs');
+const path = require('path');
 
 class DataStorage {
     #connectionDB = '';
@@ -16,13 +18,90 @@ class DataStorage {
         });
     }
 
+    // --- вспомогательные методы для новых запросов ---
+    #run(sql, params = []) {
+        return new Promise((resolve, reject) => {
+            this.#DB.run(sql, params, function (err) {
+                if (err) reject(err);
+                else resolve({ lastID: this.lastID, changes: this.changes });
+            });
+        });
+    }
+
+    #get(sql, params = []) {
+        return new Promise((resolve, reject) => {
+            this.#DB.get(sql, params, (err, row) => {
+                if (err) reject(err);
+                else resolve(row);
+            });
+        });
+    }
+
+    #all(sql, params = []) {
+        return new Promise((resolve, reject) => {
+            this.#DB.all(sql, params, (err, rows) => {
+                if (err) reject(err);
+                else resolve(rows || []);
+            });
+        });
+    }
+
+    #exec(sql) {
+        return new Promise((resolve, reject) => {
+            this.#DB.exec(sql, (err) => {
+                if (err) reject(err);
+                else resolve();
+            });
+        });
+    }
+
+    #parseJson(value, fallback) {
+        if (value === null || value === undefined || value === '') return fallback;
+        if (typeof value === 'object') return value;
+        try {
+            return JSON.parse(value);
+        } catch {
+            return fallback;
+        }
+    }
+
+    #mapResponse(row) {
+        return { ...row, answers: this.#parseJson(row.answers, {}) };
+    }
+
+    // Идемпотентная миграция схемы нового проекта (опросы, записи, роли).
+    async ensureSchema() {
+        const userColumns = await this.#all('PRAGMA table_info(users)');
+        const existing = new Set(userColumns.map(column => column.name));
+
+        const alterColumns = [
+            ['role', "TEXT DEFAULT 'client'"],
+            ['specialization', 'TEXT'],
+            ['education', 'TEXT'],
+            ['rating', 'INTEGER DEFAULT 0'],
+            ['is_verified', 'INTEGER DEFAULT 0']
+        ];
+
+        for (const [name, definition] of alterColumns) {
+            if (!existing.has(name)) {
+                await this.#run(`ALTER TABLE users ADD COLUMN ${name} ${definition}`);
+            }
+        }
+
+        const schemaSql = fs.readFileSync(
+            path.join(__dirname, 'create_survey_database.sql'),
+            'utf8'
+        );
+        await this.#exec(schemaSql);
+    }
+
     // --- users ---
-    createUser(fullName, phone, email, password, nickname, isAnonymous = 0) {
+    createUser(fullName, phone, email, password, nickname, isAnonymous = 0, role = 'client') {
         return new Promise((resolve, reject) => {
             this.#DB.run(
-                `INSERT INTO users (full_name, phone, email, password, nickname, is_anonymous)
-                 VALUES (?, ?, ?, ?, ?, ?)`,
-                [fullName, phone, email, password, nickname, isAnonymous],
+                `INSERT INTO users (full_name, phone, email, password, nickname, is_anonymous, role)
+                 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+                [fullName, phone, email, password, nickname, isAnonymous, role],
                 function (err) {
                     if (err) reject(err);
                     else resolve(this.lastID);
@@ -605,6 +684,368 @@ class DataStorage {
                 }
             );
         });
+    }
+
+    // ============================================
+    // Новый проект: опросы, ответы, назначения, график, записи
+    // ============================================
+
+    // --- психологи и клиенты ---
+    getPsychologists() {
+        return this.#all(
+            `SELECT id, full_name, nickname, email, specialization, rating
+             FROM users
+             WHERE role = 'psychologist'
+             ORDER BY rating DESC, id ASC`
+        );
+    }
+
+    getClientsWithStats(psychologistId) {
+        return this.#all(
+            `SELECT u.id, u.full_name, u.nickname, u.email,
+                    (SELECT COUNT(*) FROM survey_assignments a
+                     JOIN surveys s ON s.id = a.survey_id
+                     WHERE a.client_id = u.id AND s.psychologist_id = ?) AS assigned_count,
+                    (SELECT COUNT(*) FROM responses r
+                     JOIN surveys s2 ON s2.id = r.survey_id
+                     WHERE r.client_id = u.id AND s2.psychologist_id = ?) AS completed_count
+             FROM users u
+             WHERE u.role = 'client'
+             ORDER BY u.id ASC`,
+            [psychologistId, psychologistId]
+        );
+    }
+
+    async updatePsychologistInfo(id, specialization, education, rating, isVerified) {
+        const { changes } = await this.#run(
+            `UPDATE users
+             SET specialization = ?, education = ?, rating = ?, is_verified = ?
+             WHERE id = ?`,
+            [specialization, education, rating, isVerified ? 1 : 0, id]
+        );
+        return changes;
+    }
+
+    // --- surveys ---
+    async createSurvey(psychologistId, title, description, linkCode, shuffleQuestions, questions = []) {
+        const { lastID } = await this.#run(
+            `INSERT INTO surveys (psychologist_id, title, description, link_code, shuffle_questions)
+             VALUES (?, ?, ?, ?, ?)`,
+            [psychologistId, title, description || null, linkCode, shuffleQuestions ? 1 : 0]
+        );
+
+        try {
+            await this.#insertQuestions(lastID, questions);
+        } catch (err) {
+            await this.#run('DELETE FROM questions WHERE survey_id = ?', [lastID]);
+            await this.#run('DELETE FROM surveys WHERE id = ?', [lastID]);
+            throw err;
+        }
+
+        return lastID;
+    }
+
+    async #insertQuestions(surveyId, questions) {
+        for (let index = 0; index < questions.length; index += 1) {
+            const question = questions[index] || {};
+            await this.#run(
+                `INSERT INTO questions
+                    (survey_id, type, text, options, is_required, order_index, min_value, max_value)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+                [
+                    surveyId,
+                    question.type,
+                    question.text,
+                    question.options ? JSON.stringify(question.options) : null,
+                    question.required ? 1 : 0,
+                    index,
+                    question.min === undefined ? null : question.min,
+                    question.max === undefined ? null : question.max
+                ]
+            );
+        }
+    }
+
+    getSurveyById(id) {
+        return this.#get('SELECT * FROM surveys WHERE id = ?', [id]);
+    }
+
+    getSurveyByCode(linkCode) {
+        return this.#get(
+            `SELECT * FROM surveys
+             WHERE link_code = ? AND is_active = 1 AND is_archived = 0`,
+            [linkCode]
+        );
+    }
+
+    getSurveyByLinkCode(linkCode) {
+        return this.#get('SELECT * FROM surveys WHERE link_code = ?', [linkCode]);
+    }
+
+    getSurveysByPsychologist(psychologistId) {
+        return this.#all(
+            `SELECT s.*,
+                    (SELECT COUNT(*) FROM responses r WHERE r.survey_id = s.id) AS response_count
+             FROM surveys s
+             WHERE s.psychologist_id = ?
+             ORDER BY s.is_archived ASC, s.created_at DESC, s.id DESC`,
+            [psychologistId]
+        );
+    }
+
+    getQuestionsBySurvey(surveyId) {
+        return this.#all(
+            `SELECT * FROM questions
+             WHERE survey_id = ?
+             ORDER BY order_index ASC, id ASC`,
+            [surveyId]
+        );
+    }
+
+    async updateSurvey(id, fields) {
+        const columnMap = {
+            title: 'title',
+            description: 'description',
+            linkCode: 'link_code',
+            shuffleQuestions: 'shuffle_questions',
+            isActive: 'is_active',
+            isArchived: 'is_archived'
+        };
+
+        const sets = [];
+        const params = [];
+
+        for (const [key, column] of Object.entries(columnMap)) {
+            if (fields[key] === undefined) continue;
+            let value = fields[key];
+            if (key === 'shuffleQuestions' || key === 'isActive' || key === 'isArchived') {
+                value = value ? 1 : 0;
+            }
+            sets.push(`${column} = ?`);
+            params.push(value);
+        }
+
+        if (sets.length === 0) return 0;
+
+        sets.push('updated_at = CURRENT_TIMESTAMP');
+        params.push(id);
+
+        const { changes } = await this.#run(
+            `UPDATE surveys SET ${sets.join(', ')} WHERE id = ?`,
+            params
+        );
+
+        return changes;
+    }
+
+    async replaceQuestions(surveyId, questions) {
+        await this.#run('DELETE FROM questions WHERE survey_id = ?', [surveyId]);
+        await this.#insertQuestions(surveyId, questions);
+    }
+
+    async countResponsesBySurvey(surveyId) {
+        const row = await this.#get(
+            'SELECT COUNT(*) AS total FROM responses WHERE survey_id = ?',
+            [surveyId]
+        );
+        return row ? row.total : 0;
+    }
+
+    async deleteSurvey(id) {
+        await this.#run('DELETE FROM survey_assignments WHERE survey_id = ?', [id]);
+        await this.#run('DELETE FROM questions WHERE survey_id = ?', [id]);
+        const { changes } = await this.#run('DELETE FROM surveys WHERE id = ?', [id]);
+        return changes;
+    }
+
+    // --- assignments ---
+    getAssignmentsBySurvey(surveyId) {
+        return this.#all(
+            'SELECT client_id FROM survey_assignments WHERE survey_id = ? ORDER BY client_id ASC',
+            [surveyId]
+        );
+    }
+
+    async setAssignments(surveyId, clientIds) {
+        await this.#run('DELETE FROM survey_assignments WHERE survey_id = ?', [surveyId]);
+        for (const clientId of clientIds) {
+            await this.#run(
+                'INSERT OR IGNORE INTO survey_assignments (survey_id, client_id) VALUES (?, ?)',
+                [surveyId, clientId]
+            );
+        }
+    }
+
+    getAssignedSurveys(clientId) {
+        return this.#all(
+            `SELECT s.*,
+                    (SELECT COUNT(*) FROM responses r
+                     WHERE r.survey_id = s.id AND r.client_id = ?) AS completed_count,
+                    (SELECT MAX(r2.submitted_at) FROM responses r2
+                     WHERE r2.survey_id = s.id AND r2.client_id = ?) AS completed_at
+             FROM surveys s
+             JOIN survey_assignments a ON a.survey_id = s.id
+             WHERE a.client_id = ? AND s.is_active = 1 AND s.is_archived = 0
+             ORDER BY s.created_at DESC, s.id DESC`,
+            [clientId, clientId, clientId]
+        );
+    }
+
+    // --- responses ---
+    async createResponse(surveyId, clientId, clientName, answers) {
+        const { lastID } = await this.#run(
+            `INSERT INTO responses (survey_id, client_id, client_name, answers)
+             VALUES (?, ?, ?, ?)`,
+            [surveyId, clientId, clientName, JSON.stringify(answers || {})]
+        );
+        return lastID;
+    }
+
+    async getResponsesBySurvey(surveyId) {
+        const rows = await this.#all(
+            `SELECT * FROM responses
+             WHERE survey_id = ?
+             ORDER BY submitted_at DESC, id DESC`,
+            [surveyId]
+        );
+        return rows.map(row => this.#mapResponse(row));
+    }
+
+    async getResponsesByPsychologist(psychologistId) {
+        const rows = await this.#all(
+            `SELECT r.*, s.title AS survey_title
+             FROM responses r
+             JOIN surveys s ON s.id = r.survey_id
+             WHERE s.psychologist_id = ?
+             ORDER BY r.submitted_at DESC, r.id DESC`,
+            [psychologistId]
+        );
+        return rows.map(row => this.#mapResponse(row));
+    }
+
+    async getResponsesByClient(clientId) {
+        const rows = await this.#all(
+            `SELECT r.*, s.title AS survey_title
+             FROM responses r
+             JOIN surveys s ON s.id = r.survey_id
+             WHERE r.client_id = ?
+             ORDER BY r.submitted_at DESC, r.id DESC`,
+            [clientId]
+        );
+        return rows.map(row => this.#mapResponse(row));
+    }
+
+    // --- schedules ---
+    getSchedule(userId) {
+        return this.#get('SELECT * FROM schedules WHERE user_id = ?', [userId]);
+    }
+
+    async saveSchedule(userId, workDays, startHour, endHour, slotMinutes) {
+        await this.#run(
+            `INSERT INTO schedules (user_id, work_days, start_hour, end_hour, slot_minutes, updated_at)
+             VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+             ON CONFLICT (user_id) DO UPDATE SET
+                 work_days = excluded.work_days,
+                 start_hour = excluded.start_hour,
+                 end_hour = excluded.end_hour,
+                 slot_minutes = excluded.slot_minutes,
+                 updated_at = CURRENT_TIMESTAMP`,
+            [userId, JSON.stringify(workDays), startHour, endHour, slotMinutes]
+        );
+    }
+
+    // --- bookings ---
+    async createBooking(data) {
+        const { lastID } = await this.#run(
+            `INSERT INTO bookings
+                (specialist_id, client_id, client_name, specialist_name, date, time, format, created_by)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+                data.specialistId,
+                data.clientId,
+                data.clientName,
+                data.specialistName,
+                data.date,
+                data.time,
+                data.format,
+                data.createdBy
+            ]
+        );
+        return lastID;
+    }
+
+    getBookingById(id) {
+        return this.#get('SELECT * FROM bookings WHERE id = ?', [id]);
+    }
+
+    getBookingsForUser(userId, role) {
+        if (role === 'psychologist') {
+            return this.#all(
+                `SELECT * FROM bookings
+                 WHERE specialist_id = ? OR created_by = ?
+                 ORDER BY date ASC, time ASC, id ASC`,
+                [userId, userId]
+            );
+        }
+
+        return this.#all(
+            `SELECT * FROM bookings
+             WHERE client_id = ?
+             ORDER BY date ASC, time ASC, id ASC`,
+            [userId]
+        );
+    }
+
+    getBusyBookings(specialistId) {
+        return this.#all(
+            `SELECT date, time FROM bookings
+             WHERE specialist_id = ? AND status != 'cancelled'
+             ORDER BY date ASC, time ASC`,
+            [specialistId]
+        );
+    }
+
+    async updateBooking(id, date, time) {
+        const { changes } = await this.#run(
+            'UPDATE bookings SET date = ?, time = ? WHERE id = ?',
+            [date, time, id]
+        );
+        return changes;
+    }
+
+    async cancelBooking(id) {
+        const { changes } = await this.#run(
+            `UPDATE bookings SET status = 'cancelled' WHERE id = ?`,
+            [id]
+        );
+        return changes;
+    }
+
+    findBookingConflict(specialistId, date, time, excludeId = null) {
+        let sql = `SELECT id FROM bookings
+                   WHERE specialist_id = ? AND date = ? AND time = ? AND status != 'cancelled'`;
+        const params = [specialistId, date, time];
+
+        if (excludeId) {
+            sql += ' AND id != ?';
+            params.push(excludeId);
+        }
+
+        return this.#get(sql, params);
+    }
+
+    // --- checklists with progress ---
+    getChecklistsWithProgress(userId) {
+        return this.#all(
+            `SELECT c.id, c.title, c.category,
+                    COALESCE(cp.is_completed, 0) AS is_completed,
+                    cp.completed_at
+             FROM checklists c
+             LEFT JOIN checklist_progress cp
+                 ON cp.id_checklist = c.id AND cp.id_user = ?
+             ORDER BY c.id ASC`,
+            [userId]
+        );
     }
 }
 

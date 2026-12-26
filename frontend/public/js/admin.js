@@ -74,9 +74,9 @@ let editingQuestionIndex = null;
 // ============================================
 // ИНИЦИАЛИЗАЦИЯ
 // ============================================
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     populatePresets();
-    checkEditMode();
+    await checkEditMode();
     renderTemplates();
     setupEventListeners();
 });
@@ -124,30 +124,34 @@ function loadSelectedPreset() {
 // ============================================
 // РЕЖИМ РЕДАКТИРОВАНИЯ
 // ============================================
-function checkEditMode() {
+async function checkEditMode() {
     const urlParams = new URLSearchParams(window.location.search);
     const id = urlParams.get('id');
 
     if (id) {
         isEditing = true;
         editingId = parseInt(id);
-        
-        const surveys = JSON.parse(localStorage.getItem('surveys') || '[]');
-        const survey = surveys.find(s => s.id === editingId);
 
-        if (survey) {
-            document.querySelector('h1').textContent = 'Редактирование опроса';
-            document.getElementById('create-survey').textContent = 'Сохранить изменения';
-            
-            document.getElementById('survey-title').value = survey.title;
-            document.getElementById('survey-desc').value = survey.description || '';
-            document.getElementById('shuffle-questions').checked = Boolean(survey.shuffleQuestions);
-            
-            // Глубокое копирование вопросов
-            currentSurveyQuestions = survey.questions.map(q => ({...q}));
-            renderSelectedQuestions();
-        } else {
-            alert('Опрос не найден');
+        try {
+            const survey = await PsyAPI.getSurveyById(editingId);
+
+            if (survey) {
+                document.querySelector('h1').textContent = 'Редактирование опроса';
+                document.getElementById('create-survey').textContent = 'Сохранить изменения';
+
+                document.getElementById('survey-title').value = survey.title;
+                document.getElementById('survey-desc').value = survey.description || '';
+                document.getElementById('shuffle-questions').checked = Boolean(survey.shuffleQuestions);
+
+                // Глубокое копирование вопросов
+                currentSurveyQuestions = survey.questions.map(q => ({ ...q }));
+                renderSelectedQuestions();
+            } else {
+                alert('Опрос не найден');
+                window.location.href = 'psy-dashboard.html';
+            }
+        } catch (err) {
+            alert(err.message || 'Опрос не найден');
             window.location.href = 'psy-dashboard.html';
         }
     }
@@ -421,7 +425,7 @@ function removeQuestion(index) {
 // ============================================
 // СОЗДАНИЕ / СОХРАНЕНИЕ ОПРОСА
 // ============================================
-function createSurvey() {
+async function createSurvey() {
     const title = document.getElementById('survey-title').value.trim();
     const description = document.getElementById('survey-desc').value.trim();
 
@@ -435,47 +439,34 @@ function createSurvey() {
         return;
     }
 
-    const surveys = JSON.parse(localStorage.getItem('surveys') || '[]');
-
     const shuffleQuestions = document.getElementById('shuffle-questions').checked;
 
-    if (isEditing) {
-        // РЕЖИМ РЕДАКТИРОВАНИЯ
-        const index = surveys.findIndex(s => s.id === editingId);
-        if (index !== -1) {
-            surveys[index].title = title;
-            surveys[index].description = description;
-            surveys[index].questions = currentSurveyQuestions;
-            surveys[index].shuffleQuestions = shuffleQuestions;
-            surveys[index].updatedAt = new Date().toISOString();
+    try {
+        if (isEditing) {
+            // РЕЖИМ РЕДАКТИРОВАНИЯ
+            await PsyAPI.updateSurvey(editingId, {
+                title,
+                description,
+                questions: currentSurveyQuestions,
+                shuffleQuestions
+            });
+            showToast('Опрос успешно обновлён!', 'success');
+            setTimeout(() => {
+                window.location.href = 'psy-dashboard.html';
+            }, 700);
+        } else {
+            // РЕЖИМ СОЗДАНИЯ
+            const survey = await PsyAPI.createSurvey({
+                title,
+                description,
+                questions: currentSurveyQuestions,
+                shuffleQuestions
+            });
+
+            showSuccess(survey.linkCode);
         }
-        localStorage.setItem('surveys', JSON.stringify(surveys));
-        showToast('Опрос успешно обновлён!', 'success');
-        setTimeout(() => {
-            window.location.href = 'psy-dashboard.html';
-        }, 700);
-    } else {
-        // РЕЖИМ СОЗДАНИЯ
-        const linkCode = generateRandomCode(8);
-        const accessKey = generateRandomCode(16);
-
-        const survey = {
-            id: Date.now(),
-            psychologistId: currentUser.id,
-            title: title,
-            description: description,
-            linkCode: linkCode,
-            accessKey: accessKey,
-            questions: currentSurveyQuestions,
-            shuffleQuestions: shuffleQuestions,
-            createdAt: new Date().toISOString(),
-            isActive: true,
-            isArchived: false
-        };
-
-        surveys.push(survey);
-        localStorage.setItem('surveys', JSON.stringify(surveys));
-        showSuccess(linkCode, accessKey);
+    } catch (err) {
+        showToast(err.message || 'Не удалось сохранить опрос', 'warning');
     }
 }
 
@@ -498,15 +489,6 @@ function showSuccess(linkCode) {
 // ============================================
 // ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
 // ============================================
-function generateRandomCode(length) {
-    const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-    let result = '';
-    for (let i = 0; i < length; i++) {
-        result += chars.charAt(Math.floor(Math.random() * chars.length));
-    }
-    return result;
-}
-
 function getIconForType(type) {
     const icons = {
         'radio': '🔘',

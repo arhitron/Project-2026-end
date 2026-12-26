@@ -11,58 +11,37 @@ let showArchived = false;
 let currentAssignSurveyId = null;
 let activeDashboardDetail = 'surveys';
 
-const mockClients = [
-    { id: 101, name: 'Иванов Иван Иванович', email: 'ivanov@mail.ru' },
-    { id: 102, name: 'Петрова Анна Сергеевна', email: 'petrova@mail.ru' },
-    { id: 103, name: 'Сидоров Петр Петрович', email: 'sidorov@mail.ru' }
-];
-
 function logout() {
+    PsyAPI.logout();
     localStorage.removeItem('currentUser');
     window.location.href = 'login.html';
 }
 
-function getAllClients() {
-    const users = JSON.parse(localStorage.getItem('users') || '[]');
-    const registeredClients = users
-        .filter(u => u.role === 'client')
-        .map(u => ({ id: u.id, name: u.name, email: u.email }));
-
-    const merged = [...registeredClients];
-    mockClients.forEach(mc => {
-        if (!merged.some(c => c.email === mc.email)) {
-            merged.push(mc);
-        }
-    });
-    return merged;
+async function getAllClients() {
+    return PsyAPI.getClients();
 }
 
-function generateRandomCode(length) {
-    const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
-    let result = '';
-    for (let i = 0; i < length; i++) {
-        result += chars.charAt(Math.floor(Math.random() * chars.length));
+async function updateStats() {
+    try {
+        const [surveys, responses, clients] = await Promise.all([
+            PsyAPI.getSurveys(),
+            PsyAPI.getResponses(),
+            getAllClients()
+        ]);
+
+        const activeCount = surveys.filter(s => s.isActive && !s.isArchived).length;
+
+        document.getElementById('stat-surveys').textContent = activeCount;
+        document.getElementById('stat-clients').textContent = clients.length;
+        document.getElementById('stat-responses').textContent = responses.length;
+
+        await renderDashboardDetail(activeDashboardDetail, { surveys, responses, clients });
+    } catch (err) {
+        showToast(err.message || 'Не удалось загрузить статистику', 'warning');
     }
-    return result;
 }
 
-function updateStats() {
-    const surveys = JSON.parse(localStorage.getItem('surveys') || '[]')
-        .filter(s => s.psychologistId === currentUser.id);
-    const activeCount = surveys.filter(s => s.isActive && !s.isArchived).length;
-
-    const mySurveyIds = new Set(surveys.map(s => s.id));
-    const responses = JSON.parse(localStorage.getItem('responses') || '[]')
-        .filter(r => mySurveyIds.has(r.surveyId));
-
-    document.getElementById('stat-surveys').textContent = activeCount;
-    document.getElementById('stat-clients').textContent = getAllClients().length;
-    document.getElementById('stat-responses').textContent = responses.length;
-
-    renderDashboardDetail(activeDashboardDetail);
-}
-
-function renderDashboardDetail(type) {
+async function renderDashboardDetail(type, data = {}) {
     activeDashboardDetail = type;
     const container = document.getElementById('dashboard-detail');
     if (!container) return;
@@ -71,30 +50,29 @@ function renderDashboardDetail(type) {
         card.classList.toggle('active', card.dataset.detail === type);
     });
 
-    const surveys = JSON.parse(localStorage.getItem('surveys') || '[]')
-        .filter(s => s.psychologistId === currentUser.id);
-    const responses = JSON.parse(localStorage.getItem('responses') || '[]');
-    const assignments = JSON.parse(localStorage.getItem('assignments') || '{}');
+    try {
+        const surveys = data.surveys || await PsyAPI.getSurveys();
+        const responses = data.responses || await PsyAPI.getResponses();
 
-    if (type === 'surveys') {
-        const activeSurveys = surveys.filter(s => s.isActive && !s.isArchived);
-        container.innerHTML = `
+        if (type === 'surveys') {
+            const activeSurveys = surveys.filter(s => s.isActive && !s.isArchived);
+            container.innerHTML = `
             <div class="dashboard-detail-header">
                 <h3>📝 Активные опросы (${activeSurveys.length})</h3>
                 <a href="create-survey.html" class="btn-secondary">+ Создать опрос</a>
             </div>
             <div class="dashboard-detail-list" id="detail-list"></div>
         `;
-        const list = container.querySelector('#detail-list');
-        if (activeSurveys.length === 0) {
-            list.innerHTML = '<p class="empty-state">Нет активных опросов</p>';
-            return;
-        }
-        activeSurveys.forEach(s => {
-            const count = responses.filter(r => r.surveyId === s.id).length;
-            const item = document.createElement('div');
-            item.className = 'dashboard-detail-item';
-            item.innerHTML = `
+            const list = container.querySelector('#detail-list');
+            if (activeSurveys.length === 0) {
+                list.innerHTML = '<p class="empty-state">Нет активных опросов</p>';
+                return;
+            }
+            activeSurveys.forEach(s => {
+                const count = responses.filter(r => r.surveyId === s.id).length;
+                const item = document.createElement('div');
+                item.className = 'dashboard-detail-item';
+                item.innerHTML = `
                 <div>
                     <strong>${s.title}</strong>
                     <div class="dashboard-detail-meta">Вопросов: ${s.questions.length} • Ответов: ${count}</div>
@@ -104,65 +82,64 @@ function renderDashboardDetail(type) {
                     <button type="button" class="btn-assign" onclick="openAssignModal(${s.id})">👥 Назначить</button>
                 </div>
             `;
-            list.appendChild(item);
-        });
-        return;
-    }
+                list.appendChild(item);
+            });
+            return;
+        }
 
-    if (type === 'clients') {
-        const clients = getAllClients();
-        const mySurveyIds = new Set(surveys.map(s => s.id));
-        container.innerHTML = `
+        if (type === 'clients') {
+            const clients = data.clients || await getAllClients();
+            container.innerHTML = `
             <div class="dashboard-detail-header">
                 <h3>👥 Клиенты (${clients.length})</h3>
             </div>
             <div class="dashboard-detail-list" id="detail-list"></div>
         `;
-        const list = container.querySelector('#detail-list');
-        if (clients.length === 0) {
-            list.innerHTML = '<p class="empty-state">Клиентов пока нет</p>';
-            return;
-        }
-        clients.forEach(client => {
-            const assignedCount = surveys.filter(s => (assignments[s.id] || []).includes(client.id)).length;
-            const completedCount = responses.filter(r => mySurveyIds.has(r.surveyId) && r.clientId === client.id).length;
-            const item = document.createElement('div');
-            item.className = 'dashboard-detail-item';
-            item.innerHTML = `
+            const list = container.querySelector('#detail-list');
+            if (clients.length === 0) {
+                list.innerHTML = '<p class="empty-state">Клиентов пока нет</p>';
+                return;
+            }
+            clients.forEach(client => {
+                const assignedCount = client.assignedCount || 0;
+                const completedCount = client.completedCount || 0;
+                const item = document.createElement('div');
+                item.className = 'dashboard-detail-item';
+                item.innerHTML = `
                 <div>
                     <strong>${client.name}</strong>
                     <div class="dashboard-detail-meta">${client.email}</div>
                 </div>
                 <div class="dashboard-detail-meta">Назначено: ${assignedCount} • Пройдено: ${completedCount}</div>
             `;
-            list.appendChild(item);
-        });
-        return;
-    }
+                list.appendChild(item);
+            });
+            return;
+        }
 
-    if (type === 'responses') {
-        const mySurveyMap = new Map(surveys.map(s => [s.id, s]));
-        const myResponses = responses
-            .filter(r => mySurveyMap.has(r.surveyId))
-            .sort((a, b) => new Date(b.submittedAt) - new Date(a.submittedAt));
+        if (type === 'responses') {
+            const mySurveyMap = new Map(surveys.map(s => [s.id, s]));
+            const myResponses = responses
+                .filter(r => mySurveyMap.has(r.surveyId))
+                .sort((a, b) => new Date(b.submittedAt) - new Date(a.submittedAt));
 
-        container.innerHTML = `
+            container.innerHTML = `
             <div class="dashboard-detail-header">
                 <h3>📊 Полученные ответы (${myResponses.length})</h3>
             </div>
             <div class="dashboard-detail-list" id="detail-list"></div>
         `;
-        const list = container.querySelector('#detail-list');
-        if (myResponses.length === 0) {
-            list.innerHTML = '<p class="empty-state">Ответов пока нет</p>';
-            return;
-        }
-        myResponses.forEach(r => {
-            const survey = mySurveyMap.get(r.surveyId);
-            const dateStr = new Date(r.submittedAt).toLocaleString('ru-RU');
-            const item = document.createElement('div');
-            item.className = 'dashboard-detail-item';
-            item.innerHTML = `
+            const list = container.querySelector('#detail-list');
+            if (myResponses.length === 0) {
+                list.innerHTML = '<p class="empty-state">Ответов пока нет</p>';
+                return;
+            }
+            myResponses.forEach(r => {
+                const survey = mySurveyMap.get(r.surveyId);
+                const dateStr = new Date(r.submittedAt).toLocaleString('ru-RU');
+                const item = document.createElement('div');
+                item.className = 'dashboard-detail-item';
+                item.innerHTML = `
                 <div>
                     <strong>${survey ? survey.title : 'Опрос'}</strong>
                     <div class="dashboard-detail-meta">Клиент: ${r.clientName || 'Аноним'} • ${dateStr}</div>
@@ -171,50 +148,57 @@ function renderDashboardDetail(type) {
                     <button type="button" onclick="viewResults(${r.surveyId})">Открыть</button>
                 </div>
             `;
-            list.appendChild(item);
-        });
+                list.appendChild(item);
+            });
+        }
+    } catch (err) {
+        showToast(err.message || 'Не удалось загрузить данные', 'warning');
     }
 }
 
-function renderMySurveys() {
+async function renderMySurveys() {
     const container = document.getElementById('my-surveys-list');
-    const surveys = JSON.parse(localStorage.getItem('surveys') || '[]');
-    const responses = JSON.parse(localStorage.getItem('responses') || '[]');
 
-    let mySurveys = surveys.filter(s => s.psychologistId === currentUser.id);
-    if (!showArchived) {
-        mySurveys = mySurveys.filter(s => !s.isArchived);
-    }
+    try {
+        const [surveys, responses] = await Promise.all([
+            PsyAPI.getSurveys(),
+            PsyAPI.getResponses()
+        ]);
 
-    const searchQuery = (document.getElementById('surveys-search')?.value || '').trim().toLowerCase();
-    const statusFilter = document.getElementById('surveys-status-filter')?.value || 'all';
+        let mySurveys = surveys.slice();
+        if (!showArchived) {
+            mySurveys = mySurveys.filter(s => !s.isArchived);
+        }
 
-    if (searchQuery) {
-        mySurveys = mySurveys.filter(s => s.title.toLowerCase().includes(searchQuery));
-    }
-    if (statusFilter === 'active') {
-        mySurveys = mySurveys.filter(s => s.isActive);
-    } else if (statusFilter === 'inactive') {
-        mySurveys = mySurveys.filter(s => !s.isActive);
-    }
+        const searchQuery = (document.getElementById('surveys-search')?.value || '').trim().toLowerCase();
+        const statusFilter = document.getElementById('surveys-status-filter')?.value || 'all';
 
-    mySurveys.sort((a, b) => Number(a.isArchived) - Number(b.isArchived));
+        if (searchQuery) {
+            mySurveys = mySurveys.filter(s => s.title.toLowerCase().includes(searchQuery));
+        }
+        if (statusFilter === 'active') {
+            mySurveys = mySurveys.filter(s => s.isActive);
+        } else if (statusFilter === 'inactive') {
+            mySurveys = mySurveys.filter(s => !s.isActive);
+        }
 
-    if (mySurveys.length === 0) {
-        container.innerHTML = '<p class="empty-state">У вас пока нет опросов</p>';
-        return;
-    }
+        mySurveys.sort((a, b) => Number(a.isArchived) - Number(b.isArchived));
 
-    container.innerHTML = '';
-    mySurveys.forEach(survey => {
-        const surveyResponses = responses.filter(r => r.surveyId === survey.id);
-        const hasResponses = surveyResponses.length > 0;
-        const createdDate = new Date(survey.createdAt).toLocaleDateString('ru-RU');
+        if (mySurveys.length === 0) {
+            container.innerHTML = '<p class="empty-state">У вас пока нет опросов</p>';
+            return;
+        }
 
-        const card = document.createElement('div');
-        card.className = 'survey-card' + (survey.isArchived ? ' archived' : '');
+        container.innerHTML = '';
+        mySurveys.forEach(survey => {
+            const surveyResponses = responses.filter(r => r.surveyId === survey.id);
+            const hasResponses = surveyResponses.length > 0;
+            const createdDate = new Date(survey.createdAt).toLocaleDateString('ru-RU');
 
-        card.innerHTML = `
+            const card = document.createElement('div');
+            card.className = 'survey-card' + (survey.isArchived ? ' archived' : '');
+
+            card.innerHTML = `
             <h3>${survey.title} ${survey.isArchived ? '<span class="archive-badge">В архиве</span>' : ''}</h3>
             <p>${survey.description || 'Без описания'}</p>
             <div class="survey-meta">
@@ -244,41 +228,46 @@ function renderMySurveys() {
             ${hasResponses ? '<div class="locked-hint">🔒 Редактирование и удаление заблокированы — уже есть ответы клиентов</div>' : ''}
         `;
 
-        container.appendChild(card);
-    });
+            container.appendChild(card);
+        });
 
-    setupSurveyButtons();
+        setupSurveyButtons();
+    } catch (err) {
+        showToast(err.message || 'Не удалось загрузить опросы', 'warning');
+    }
 }
 
-function renderResultsOverview() {
+async function renderResultsOverview() {
     const container = document.getElementById('results-overview-list');
     if (!container) return;
 
-    const surveys = JSON.parse(localStorage.getItem('surveys') || '[]')
-        .filter(s => s.psychologistId === currentUser.id);
-    const responses = JSON.parse(localStorage.getItem('responses') || '[]');
-    const query = (document.getElementById('results-search')?.value || '').trim().toLowerCase();
+    try {
+        const [surveys, responses] = await Promise.all([
+            PsyAPI.getSurveys(),
+            PsyAPI.getResponses()
+        ]);
+        const query = (document.getElementById('results-search')?.value || '').trim().toLowerCase();
 
-    const filteredSurveys = surveys.filter(survey => {
-        if (!query) return true;
-        if (survey.title.toLowerCase().includes(query)) return true;
-        return responses.some(r =>
-            r.surveyId === survey.id &&
-            (r.clientName || 'аноним').toLowerCase().includes(query)
-        );
-    });
+        const filteredSurveys = surveys.filter(survey => {
+            if (!query) return true;
+            if (survey.title.toLowerCase().includes(query)) return true;
+            return responses.some(r =>
+                r.surveyId === survey.id &&
+                (r.clientName || 'аноним').toLowerCase().includes(query)
+            );
+        });
 
-    if (filteredSurveys.length === 0) {
-        container.innerHTML = '<p class="empty-state">Ничего не найдено</p>';
-        return;
-    }
+        if (filteredSurveys.length === 0) {
+            container.innerHTML = '<p class="empty-state">Ничего не найдено</p>';
+            return;
+        }
 
-    container.innerHTML = '';
-    filteredSurveys.forEach(survey => {
-        const count = responses.filter(r => r.surveyId === survey.id).length;
-        const card = document.createElement('div');
-        card.className = 'survey-card';
-        card.innerHTML = `
+        container.innerHTML = '';
+        filteredSurveys.forEach(survey => {
+            const count = responses.filter(r => r.surveyId === survey.id).length;
+            const card = document.createElement('div');
+            card.className = 'survey-card';
+            card.innerHTML = `
             <h3>${survey.title}</h3>
             <p>${survey.description || 'Без описания'}</p>
             <div class="survey-meta">
@@ -289,8 +278,11 @@ function renderResultsOverview() {
                 <button type="button" onclick="viewResults(${survey.id})">Открыть результаты</button>
             </div>
         `;
-        container.appendChild(card);
-    });
+            container.appendChild(card);
+        });
+    } catch (err) {
+        showToast(err.message || 'Не удалось загрузить результаты', 'warning');
+    }
 }
 
 function setupSurveyButtons() {
@@ -334,109 +326,105 @@ function setupSurveyButtons() {
     });
 }
 
-function toggleSurveyStatus(surveyId) {
-    const surveys = JSON.parse(localStorage.getItem('surveys') || '[]');
-    const survey = surveys.find(s => s.id === surveyId);
-    if (!survey) return;
+async function toggleSurveyStatus(surveyId) {
+    try {
+        const surveys = await PsyAPI.getSurveys();
+        const survey = surveys.find(s => s.id === surveyId);
+        if (!survey) return;
 
-    survey.isActive = !survey.isActive;
-    localStorage.setItem('surveys', JSON.stringify(surveys));
-    updateStats();
-    renderMySurveys();
+        await PsyAPI.updateSurvey(surveyId, { isActive: !survey.isActive });
+        await updateStats();
+        await renderMySurveys();
+    } catch (err) {
+        showToast(err.message || 'Не удалось изменить статус опроса', 'warning');
+    }
 }
 
-function archiveSurvey(surveyId) {
-    const surveys = JSON.parse(localStorage.getItem('surveys') || '[]');
-    const survey = surveys.find(s => s.id === surveyId);
-    if (!survey) return;
+async function archiveSurvey(surveyId) {
+    try {
+        const surveys = await PsyAPI.getSurveys();
+        const survey = surveys.find(s => s.id === surveyId);
+        if (!survey) return;
 
-    const actionText = survey.isArchived
-        ? 'Восстановить опрос из архива?'
-        : 'Переместить опрос в архив? Он станет недоступен для прохождения.';
-    if (!confirm(actionText)) return;
+        const actionText = survey.isArchived
+            ? 'Восстановить опрос из архива?'
+            : 'Переместить опрос в архив? Он станет недоступен для прохождения.';
+        if (!confirm(actionText)) return;
 
-    survey.isArchived = !survey.isArchived;
-    if (survey.isArchived) {
-        survey.isActive = false;
+        const fields = { isArchived: !survey.isArchived };
+        if (!survey.isArchived) {
+            fields.isActive = false;
+        }
+
+        await PsyAPI.updateSurvey(surveyId, fields);
+        await updateStats();
+        await renderMySurveys();
+    } catch (err) {
+        showToast(err.message || 'Не удалось переместить опрос в архив', 'warning');
     }
-
-    localStorage.setItem('surveys', JSON.stringify(surveys));
-    updateStats();
-    renderMySurveys();
 }
 
-function deleteSurvey(surveyId) {
-    const responses = JSON.parse(localStorage.getItem('responses') || '[]');
-    if (responses.some(r => r.surveyId === surveyId)) {
-        showToast('Нельзя удалить опрос с пройденными ответами. Используйте архивирование.', 'warning');
-        return;
-    }
+async function deleteSurvey(surveyId) {
     if (!confirm('Удалить опрос безвозвратно?')) return;
 
-    const surveys = JSON.parse(localStorage.getItem('surveys') || '[]')
-        .filter(s => s.id !== surveyId);
-    localStorage.setItem('surveys', JSON.stringify(surveys));
-    updateStats();
-    renderMySurveys();
-    renderResultsOverview();
-    showToast('Опрос удалён', 'info');
+    try {
+        await PsyAPI.deleteSurvey(surveyId);
+        await updateStats();
+        await renderMySurveys();
+        await renderResultsOverview();
+        showToast('Опрос удалён', 'info');
+    } catch (err) {
+        showToast(err.message || 'Нельзя удалить опрос с пройденными ответами. Используйте архивирование.', 'warning');
+    }
 }
 
-function duplicateSurvey(surveyId) {
-    const surveys = JSON.parse(localStorage.getItem('surveys') || '[]');
-    const original = surveys.find(s => s.id === surveyId);
-    if (!original) return;
-
-    const copy = {
-        ...original,
-        id: Date.now(),
-        title: original.title + ' (копия)',
-        linkCode: generateRandomCode(8),
-        accessKey: generateRandomCode(16),
-        createdAt: new Date().toISOString(),
-        isActive: false,
-        isArchived: false
-    };
-
-    surveys.push(copy);
-    localStorage.setItem('surveys', JSON.stringify(surveys));
-    showToast('Копия опроса создана. Вы можете отредактировать и активировать её.', 'success');
-    updateStats();
-    renderMySurveys();
+async function duplicateSurvey(surveyId) {
+    try {
+        await PsyAPI.duplicateSurvey(surveyId);
+        showToast('Копия опроса создана. Вы можете отредактировать и активировать её.', 'success');
+        await updateStats();
+        await renderMySurveys();
+    } catch (err) {
+        showToast(err.message || 'Не удалось создать копию опроса', 'warning');
+    }
 }
 
 function viewResults(surveyId) {
     window.location.href = `results.html?id=${surveyId}`;
 }
 
-function openAssignModal(surveyId) {
-    const surveys = JSON.parse(localStorage.getItem('surveys') || '[]');
-    const survey = surveys.find(s => s.id === surveyId);
-    if (!survey) return;
+async function openAssignModal(surveyId) {
+    try {
+        const [survey, clients, assignedClientIds] = await Promise.all([
+            PsyAPI.getSurveyById(surveyId),
+            getAllClients(),
+            PsyAPI.getAssignments(surveyId)
+        ]);
 
-    currentAssignSurveyId = surveyId;
-    document.getElementById('assign-survey-name').textContent = survey.title;
+        currentAssignSurveyId = surveyId;
+        document.getElementById('assign-survey-name').textContent = survey.title;
 
-    const assignments = JSON.parse(localStorage.getItem('assignments') || '{}');
-    const assignedClientIds = assignments[surveyId] || [];
-    const list = document.getElementById('clients-list');
-    list.innerHTML = '';
+        const list = document.getElementById('clients-list');
+        list.innerHTML = '';
 
-    getAllClients().forEach(client => {
-        const checked = assignedClientIds.includes(client.id) ? 'checked' : '';
-        const label = document.createElement('label');
-        label.className = 'client-option';
-        label.innerHTML = `
+        clients.forEach(client => {
+            const checked = assignedClientIds.includes(client.id) ? 'checked' : '';
+            const label = document.createElement('label');
+            label.className = 'client-option';
+            label.innerHTML = `
             <input type="checkbox" value="${client.id}" ${checked}>
             <div>
                 <div class="client-option-name">${client.name}</div>
                 <div class="client-option-email">${client.email}</div>
             </div>
         `;
-        list.appendChild(label);
-    });
+            list.appendChild(label);
+        });
 
-    document.getElementById('assign-modal').style.display = 'flex';
+        document.getElementById('assign-modal').style.display = 'flex';
+    } catch (err) {
+        showToast(err.message || 'Не удалось открыть назначение опроса', 'warning');
+    }
 }
 
 function closeAssignModal() {
@@ -444,27 +432,28 @@ function closeAssignModal() {
     currentAssignSurveyId = null;
 }
 
-function saveAssignments() {
+async function saveAssignments() {
     const checkboxes = document.querySelectorAll('#clients-list input[type="checkbox"]:checked');
     const selectedIds = Array.from(checkboxes).map(cb => Number(cb.value));
 
-    const assignments = JSON.parse(localStorage.getItem('assignments') || '{}');
-    assignments[currentAssignSurveyId] = selectedIds;
-    localStorage.setItem('assignments', JSON.stringify(assignments));
-
-    closeAssignModal();
-    updateStats();
-    showToast(`Опрос назначен ${selectedIds.length} клиентам`, 'success');
+    try {
+        await PsyAPI.saveAssignments(currentAssignSurveyId, selectedIds);
+        closeAssignModal();
+        await updateStats();
+        showToast(`Опрос назначен ${selectedIds.length} клиентам`, 'success');
+    } catch (err) {
+        showToast(err.message || 'Не удалось сохранить назначения', 'warning');
+    }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
     const toggleArchivedBtn = document.getElementById('toggle-archived');
     if (toggleArchivedBtn) {
-        toggleArchivedBtn.addEventListener('click', function () {
+        toggleArchivedBtn.addEventListener('click', async function () {
             showArchived = !showArchived;
             this.textContent = showArchived ? '🗄 Скрыть архивные' : '🗄 Показать архивные';
             this.classList.toggle('active', showArchived);
-            renderMySurveys();
+            await renderMySurveys();
         });
     }
 
@@ -472,12 +461,12 @@ document.addEventListener('DOMContentLoaded', () => {
     const surveysStatusFilter = document.getElementById('surveys-status-filter');
     const resultsSearch = document.getElementById('results-search');
 
-    if (surveysSearch) surveysSearch.addEventListener('input', renderMySurveys);
-    if (surveysStatusFilter) surveysStatusFilter.addEventListener('change', renderMySurveys);
-    if (resultsSearch) resultsSearch.addEventListener('input', renderResultsOverview);
+    if (surveysSearch) surveysSearch.addEventListener('input', () => renderMySurveys());
+    if (surveysStatusFilter) surveysStatusFilter.addEventListener('change', () => renderMySurveys());
+    if (resultsSearch) resultsSearch.addEventListener('input', () => renderResultsOverview());
 
     document.querySelectorAll('.nav-link').forEach(link => {
-        link.addEventListener('click', (e) => {
+        link.addEventListener('click', async (e) => {
             e.preventDefault();
             const target = link.dataset.section;
 
@@ -490,9 +479,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 targetSection.classList.add('active');
             }
 
-            if (target === 'surveys') renderMySurveys();
-            if (target === 'results') renderResultsOverview();
-            if (target === 'dashboard') updateStats();
+            if (target === 'surveys') await renderMySurveys();
+            if (target === 'results') await renderResultsOverview();
+            if (target === 'dashboard') await updateStats();
         });
     });
 
@@ -506,7 +495,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     });
 
-    updateStats();
-    renderMySurveys();
-    renderResultsOverview();
+    await updateStats();
+    await renderMySurveys();
+    await renderResultsOverview();
 });

@@ -7,14 +7,88 @@
     ];
     const DAY_NAMES = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
 
+    const DEFAULT_SCHEDULE = {
+        workDays: [1, 2, 3, 4, 5],
+        startHour: '09:00',
+        endHour: '18:00',
+        slotMinutes: 60
+    };
+
+    const currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
     const now = new Date();
     let viewYear = now.getFullYear();
     let viewMonth = now.getMonth();
     let reschedulingId = null;
 
+    let specialists = [];
+    let appointments = [];
+    let busySlots = [];
+    let busySpecialistId = null;
+    const scheduleCache = new Map();
+
+    async function loadSpecialists() {
+        if (!window.PsyAPI) {
+            specialists = [];
+            return;
+        }
+        try {
+            specialists = await PsyAPI.getSpecialists();
+        } catch {
+            specialists = [];
+        }
+    }
+
     function getSpecialists() {
-        if (window.PsyAPI) return PsyAPI.getSpecialists();
-        return [];
+        return specialists;
+    }
+
+    async function loadAppointments() {
+        try {
+            appointments = await PsyAPI.getBookings();
+        } catch {
+            appointments = [];
+        }
+    }
+
+    function getAppointments() {
+        return appointments;
+    }
+
+    function selectedSpecialistId() {
+        const select = document.getElementById('booking-specialist');
+        if (select && select.value) return Number(select.value);
+        if (currentUser && currentUser.role === 'psychologist') return currentUser.id;
+        return null;
+    }
+
+    async function loadBusySlots(specialistId, force = false) {
+        if (!specialistId) {
+            busySlots = [];
+            busySpecialistId = null;
+            return;
+        }
+        if (!force && busySpecialistId === specialistId) return;
+
+        try {
+            busySlots = await PsyAPI.getBusySlots(specialistId);
+            busySpecialistId = specialistId;
+        } catch {
+            busySlots = [];
+            busySpecialistId = specialistId;
+        }
+    }
+
+    async function loadScheduleFor(userId) {
+        if (!userId) return { ...DEFAULT_SCHEDULE };
+        if (scheduleCache.has(userId)) return scheduleCache.get(userId);
+
+        try {
+            const schedule = await PsyAPI.getSchedule(userId);
+            scheduleCache.set(userId, schedule);
+            return schedule;
+        } catch {
+            return { ...DEFAULT_SCHEDULE };
+        }
     }
 
     function populateSpecializationFilter() {
@@ -38,21 +112,21 @@
         const specFilter = document.getElementById('specialist-filter-spec')?.value || 'all';
         const sortBy = document.getElementById('specialist-sort')?.value || 'rating';
 
-        let specialists = getSpecialists();
+        let list = getSpecialists();
         if (specFilter !== 'all') {
-            specialists = specialists.filter(s => s.specialization === specFilter);
+            list = list.filter(s => s.specialization === specFilter);
         }
 
         if (sortBy === 'name') {
-            specialists.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+            list.sort((a, b) => a.name.localeCompare(b.name, 'ru'));
         } else {
-            specialists.sort((a, b) => (b.rating || 0) - (a.rating || 0));
+            list.sort((a, b) => (b.rating || 0) - (a.rating || 0));
         }
 
         const prevValue = select.value;
         select.innerHTML = '';
 
-        if (specialists.length === 0) {
+        if (list.length === 0) {
             const opt = document.createElement('option');
             opt.value = '';
             opt.textContent = 'Нет специалистов по фильтру';
@@ -60,7 +134,7 @@
             return;
         }
 
-        specialists.forEach(spec => {
+        list.forEach(spec => {
             const option = document.createElement('option');
             option.value = String(spec.id);
             option.textContent = spec.specialization
@@ -69,37 +143,8 @@
             select.appendChild(option);
         });
 
-        if (prevValue && specialists.some(s => String(s.id) === prevValue)) {
+        if (prevValue && list.some(s => String(s.id) === prevValue)) {
             select.value = prevValue;
-        }
-    }
-
-    function getAppointments() {
-        const stored = window.PsyAPI ? PsyAPI.getAppointments() : JSON.parse(localStorage.getItem('appointments') || 'null');
-        if (stored) return stored;
-
-        const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-        const initial = [
-            {
-                id: 1,
-                clientName: 'Иванов Иван (пример)',
-                specialistId: 2,
-                specialistName: 'Петрова Анна Сергеевна',
-                date: todayStr,
-                time: '11:00',
-                format: 'Онлайн',
-                status: 'scheduled'
-            }
-        ];
-        saveAppointments(initial);
-        return initial;
-    }
-
-    function saveAppointments(list) {
-        if (window.PsyAPI) {
-            PsyAPI.saveAppointments(list);
-        } else {
-            localStorage.setItem('appointments', JSON.stringify(list));
         }
     }
 
@@ -119,30 +164,27 @@
         return slots;
     }
 
-    function updateDaySlotsInfo() {
+    async function updateDaySlotsInfo() {
         const infoEl = document.getElementById('day-slots-info');
         const dateInput = document.getElementById('booking-date');
         const timeEl = document.getElementById('booking-time');
         if (!dateInput || !dateInput.value) return;
 
         const date = dateInput.value;
-        const specSelect = document.getElementById('booking-specialist');
-        const specialistId = specSelect && specSelect.value ? Number(specSelect.value) : null;
+        const specialistId = selectedSpecialistId();
 
-        const busy = getAppointments().filter(a => {
-            if (a.status === 'cancelled' || a.date !== date) return false;
-            if (specialistId && a.specialistId) return a.specialistId === specialistId;
-            return true;
-        });
+        await loadBusySlots(specialistId);
+
+        const busy = busySlots.filter(item => item.date === date);
 
         const busySet = new Set(busy.map(b => b.time));
         const formatted = new Date(date + 'T00:00:00').toLocaleDateString('ru-RU');
 
         // Если #booking-time это <select> (кабинет клиента) — формируем слоты по графику
         if (timeEl && timeEl.tagName === 'SELECT') {
-            const schedule = window.PsyAPI && specialistId
-                ? PsyAPI.getSchedule(specialistId)
-                : { workDays: [1, 2, 3, 4, 5], startHour: '09:00', endHour: '18:00', slotMinutes: 60 };
+            const schedule = specialistId
+                ? await loadScheduleFor(specialistId)
+                : { ...DEFAULT_SCHEDULE };
 
             const weekday = new Date(date + 'T00:00:00').getDay();
             const isWorkingDay = schedule.workDays.includes(weekday);
@@ -194,7 +236,7 @@
         }
     }
 
-    function renderCalendar() {
+    async function renderCalendar() {
         const calendarEl = document.getElementById('calendar-container');
         if (!calendarEl || typeof Booking_calendars !== 'function') return;
 
@@ -203,14 +245,12 @@
             label.textContent = `${MONTH_NAMES[viewMonth]} ${viewYear}`;
         }
 
-        const appointments = getAppointments()
-            .filter(a => a.status !== 'cancelled')
-            .sort((a, b) => a.date.localeCompare(b.date));
+        await loadBusySlots(selectedSpecialistId());
 
-        const bookedDates = appointments.map(a => ({
-            date_start: a.date,
-            date_end: a.date
-        }));
+        const bookedDates = busySlots
+            .slice()
+            .sort((a, b) => a.date.localeCompare(b.date))
+            .map(item => ({ date_start: item.date, date_end: item.date }));
 
         calendarEl.innerHTML = '';
         Booking_calendars(calendarEl, {
@@ -270,24 +310,23 @@
         const listEl = document.getElementById('appointments-list');
         if (!listEl) return;
 
-        const currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
-        let appointments = getAppointments();
+        let list = getAppointments();
 
         if (currentUser && currentUser.role === 'client') {
-            appointments = appointments.filter(
+            list = list.filter(
                 a => a.clientId === currentUser.id || a.clientName === currentUser.name
             );
         }
 
-        appointments.sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
+        list = list.slice().sort((a, b) => `${a.date} ${a.time}`.localeCompare(`${b.date} ${b.time}`));
 
-        if (appointments.length === 0) {
+        if (list.length === 0) {
             listEl.innerHTML = '<p class="empty-state">Записей пока нет</p>';
             return;
         }
 
         listEl.innerHTML = '';
-        appointments.forEach(item => {
+        list.forEach(item => {
             const row = document.createElement('div');
             row.className = 'appointment-item' + (item.status === 'cancelled' ? ' cancelled' : '');
 
@@ -316,29 +355,44 @@
         });
 
         listEl.querySelectorAll('.btn-cancel-booking').forEach(btn => {
-            btn.addEventListener('click', () => {
+            btn.addEventListener('click', async () => {
                 const id = Number(btn.dataset.id);
-                const updated = getAppointments().map(a =>
-                    a.id === id ? { ...a, status: 'cancelled' } : a
-                );
-                saveAppointments(updated);
-                renderCalendar();
-                renderAppointmentsList();
-                if (typeof showToast === 'function') {
-                    showToast('Запись отменена', 'info');
+                try {
+                    await PsyAPI.cancelBooking(id);
+                    await refreshViews();
+                    if (typeof showToast === 'function') {
+                        showToast('Запись отменена', 'info');
+                    }
+                } catch (err) {
+                    if (typeof showToast === 'function') {
+                        showToast(err.message || 'Не удалось отменить запись', 'warning');
+                    }
                 }
             });
         });
     }
 
-    function initScheduleForm() {
+    async function refreshViews() {
+        await loadAppointments();
+        await loadBusySlots(selectedSpecialistId(), true);
+        scheduleCache.clear();
+        await renderCalendar();
+        renderAppointmentsList();
+    }
+
+    async function initScheduleForm() {
         const form = document.getElementById('schedule-form');
         if (!form || !window.PsyAPI) return;
 
-        const currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
         if (!currentUser) return;
 
-        const saved = PsyAPI.getSchedule(currentUser.id);
+        let saved = { ...DEFAULT_SCHEDULE, workDays: [...DEFAULT_SCHEDULE.workDays] };
+        try {
+            saved = await PsyAPI.getSchedule(currentUser.id);
+        } catch {
+            saved = { ...DEFAULT_SCHEDULE, workDays: [...DEFAULT_SCHEDULE.workDays] };
+        }
+
         form.querySelectorAll('#schedule-days input[type="checkbox"]').forEach(cb => {
             cb.checked = saved.workDays.includes(Number(cb.value));
         });
@@ -346,16 +400,25 @@
         document.getElementById('sched-end').value = saved.endHour;
         document.getElementById('sched-slot').value = String(saved.slotMinutes);
 
-        form.addEventListener('submit', (e) => {
+        form.addEventListener('submit', async (e) => {
             e.preventDefault();
             const workDays = Array.from(form.querySelectorAll('#schedule-days input:checked')).map(cb => Number(cb.value));
             const startHour = document.getElementById('sched-start').value;
             const endHour = document.getElementById('sched-end').value;
             const slotMinutes = Number(document.getElementById('sched-slot').value);
 
-            PsyAPI.saveSchedule(currentUser.id, { workDays, startHour, endHour, slotMinutes });
-            if (typeof showToast === 'function') {
-                showToast('График приёма сохранён', 'success');
+            try {
+                await PsyAPI.saveSchedule({ workDays, startHour, endHour, slotMinutes });
+                scheduleCache.delete(currentUser.id);
+                await loadBusySlots(selectedSpecialistId(), true);
+                await renderCalendar();
+                if (typeof showToast === 'function') {
+                    showToast('График приёма сохранён', 'success');
+                }
+            } catch (err) {
+                if (typeof showToast === 'function') {
+                    showToast(err.message || 'Не удалось сохранить график', 'warning');
+                }
             }
         });
     }
@@ -403,7 +466,7 @@
         }
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
+    document.addEventListener('DOMContentLoaded', async () => {
         const accessBtn = document.querySelector('.btn-accessibility');
         if (accessBtn) {
             let isLargeFont = localStorage.getItem('largeFont') === 'true';
@@ -434,24 +497,24 @@
         const nextBtn = document.getElementById('cal-next-month');
 
         if (prevBtn) {
-            prevBtn.addEventListener('click', () => {
+            prevBtn.addEventListener('click', async () => {
                 viewMonth -= 1;
                 if (viewMonth < 0) {
                     viewMonth = 11;
                     viewYear -= 1;
                 }
-                renderCalendar();
+                await renderCalendar();
             });
         }
 
         if (nextBtn) {
-            nextBtn.addEventListener('click', () => {
+            nextBtn.addEventListener('click', async () => {
                 viewMonth += 1;
                 if (viewMonth > 11) {
                     viewMonth = 0;
                     viewYear += 1;
                 }
-                renderCalendar();
+                await renderCalendar();
             });
         }
 
@@ -465,28 +528,35 @@
             dateInput.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
         }
         if (dateInput) {
-            dateInput.addEventListener('change', renderCalendar);
+            dateInput.addEventListener('change', () => renderCalendar());
         }
         if (specSelect) {
-            specSelect.addEventListener('change', updateDaySlotsInfo);
+            specSelect.addEventListener('change', async () => {
+                busySpecialistId = null;
+                await loadBusySlots(selectedSpecialistId(), true);
+                await updateDaySlotsInfo();
+            });
         }
         if (specFilter) {
-            specFilter.addEventListener('change', () => {
+            specFilter.addEventListener('change', async () => {
                 populateSpecialistsSelect();
-                updateDaySlotsInfo();
+                busySpecialistId = null;
+                await loadBusySlots(selectedSpecialistId(), true);
+                await updateDaySlotsInfo();
             });
         }
         if (specSort) {
-            specSort.addEventListener('change', () => {
+            specSort.addEventListener('change', async () => {
                 populateSpecialistsSelect();
-                updateDaySlotsInfo();
+                busySpecialistId = null;
+                await loadBusySlots(selectedSpecialistId(), true);
+                await updateDaySlotsInfo();
             });
         }
 
         if (bookingForm) {
-            bookingForm.addEventListener('submit', (e) => {
+            bookingForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
-                const currentUser = JSON.parse(localStorage.getItem('currentUser') || 'null');
                 const clientInput = document.getElementById('booking-client');
                 const clientName = clientInput
                     ? clientInput.value.trim()
@@ -512,12 +582,16 @@
                     return;
                 }
 
-                const appointments = getAppointments();
-                const conflict = appointments.some(a =>
-                    a.status !== 'cancelled' &&
-                    a.date === date &&
-                    a.time === time &&
-                    (!specialistId || !a.specialistId || a.specialistId === specialistId)
+                if (currentUser && currentUser.role === 'client' && !specialistId) {
+                    if (typeof showToast === 'function') {
+                        showToast('Выберите специалиста', 'warning');
+                    }
+                    return;
+                }
+
+                await loadBusySlots(specialistId, true);
+                const conflict = busySlots.some(item =>
+                    item.date === date && item.time === time
                 );
 
                 if (conflict) {
@@ -527,25 +601,21 @@
                     return;
                 }
 
-                appointments.push({
-                    id: Date.now(),
-                    clientId: currentUser && currentUser.role === 'client' ? currentUser.id : null,
-                    clientName,
-                    specialistId,
-                    specialistName,
-                    date,
-                    time,
-                    format,
-                    status: 'scheduled',
-                    createdAt: new Date().toISOString()
-                });
+                const payload = currentUser && currentUser.role === 'psychologist'
+                    ? { clientName, date, time, format }
+                    : { specialistId, date, time, format };
 
-                saveAppointments(appointments);
-                if (clientInput) clientInput.value = '';
-                renderCalendar();
-                renderAppointmentsList();
-                if (typeof showToast === 'function') {
-                    showToast('Запись успешно создана', 'success');
+                try {
+                    await PsyAPI.createBooking(payload);
+                    if (clientInput) clientInput.value = '';
+                    await refreshViews();
+                    if (typeof showToast === 'function') {
+                        showToast('Запись успешно создана', 'success');
+                    }
+                } catch (err) {
+                    if (typeof showToast === 'function') {
+                        showToast(err.message || 'Не удалось создать запись', 'warning');
+                    }
                 }
             });
         }
@@ -558,7 +628,7 @@
         }
 
         if (rescheduleForm) {
-            rescheduleForm.addEventListener('submit', (e) => {
+            rescheduleForm.addEventListener('submit', async (e) => {
                 e.preventDefault();
                 if (!reschedulingId) return;
 
@@ -566,23 +636,25 @@
                 const newTime = document.getElementById('reschedule-time').value;
                 if (!newDate || !newTime) return;
 
-                const updated = getAppointments().map(a =>
-                    a.id === reschedulingId ? { ...a, date: newDate, time: newTime } : a
-                );
-                saveAppointments(updated);
-                closeRescheduleModal();
-                renderCalendar();
-                renderAppointmentsList();
-                if (typeof showToast === 'function') {
-                    showToast('Запись перенесена', 'success');
+                try {
+                    await PsyAPI.updateBooking(reschedulingId, newDate, newTime);
+                    closeRescheduleModal();
+                    await refreshViews();
+                    if (typeof showToast === 'function') {
+                        showToast('Запись перенесена', 'success');
+                    }
+                } catch (err) {
+                    if (typeof showToast === 'function') {
+                        showToast(err.message || 'Не удалось перенести запись', 'warning');
+                    }
                 }
             });
         }
 
+        await loadSpecialists();
         populateSpecializationFilter();
         populateSpecialistsSelect();
-        initScheduleForm();
-        renderCalendar();
-        renderAppointmentsList();
+        await initScheduleForm();
+        await refreshViews();
     });
 })();

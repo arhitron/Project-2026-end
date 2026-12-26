@@ -6,7 +6,7 @@ document.querySelectorAll('.tab').forEach(tab => {
         // Убираем active со всех
         document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
         document.querySelectorAll('.auth-form').forEach(f => f.classList.remove('active'));
-        
+
         // Активируем нужный
         tab.classList.add('active');
         const target = tab.dataset.tab;
@@ -15,50 +15,33 @@ document.querySelectorAll('.tab').forEach(tab => {
 });
 
 // Обработка входа
-document.getElementById('login-form').addEventListener('submit', (e) => {
+document.getElementById('login-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const email = e.target.email.value;
     const password = e.target.password.value;
 
-    // Имитация: ищем пользователя в localStorage
-    const users = JSON.parse(localStorage.getItem('users') || '[]');
-    const user = users.find(u => u.email === email && u.password === password);
-
-    if (user) {
+    try {
+        const user = await PsyAPI.login(email, password);
         loginUser(user);
-    } else {
-        showError('Неверный email или пароль');
+    } catch (err) {
+        showError(err.message || 'Неверный email или пароль');
     }
 });
 
 // Обработка регистрации
-document.getElementById('register-form').addEventListener('submit', (e) => {
+document.getElementById('register-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = e.target.name.value;
     const email = e.target.email.value;
     const password = e.target.password.value;
     const role = e.target.role.value;
 
-    const users = JSON.parse(localStorage.getItem('users') || '[]');
-    
-    if (users.find(u => u.email === email)) {
-        showError('Пользователь с таким email уже существует');
-        return;
+    try {
+        const user = await PsyAPI.register({ name, email, password, role });
+        loginUser(user);
+    } catch (err) {
+        showError(err.message || 'Не удалось зарегистрироваться');
     }
-
-    const newUser = {
-        id: Date.now(),
-        name,
-        email,
-        password, // В реальном проекте пароль хэшируется на бэкенде!
-        role,
-        createdAt: new Date().toISOString()
-    };
-
-    users.push(newUser);
-    localStorage.setItem('users', JSON.stringify(users));
-    
-    loginUser(newUser);
 });
 
 // Функция "входа" (сохраняем сессию и редиректим)
