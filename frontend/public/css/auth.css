@@ -1,100 +1,96 @@
+/* ============================================
+   css/auth.css — Вход и регистрация («Личный дневник»)
+   ============================================ */
+
 .auth-page {
     min-height: 100vh;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: linear-gradient(135deg, #F7F5F0 0%, #E8E2D5 100%);
-    padding: 2rem;
+    background: linear-gradient(145deg, #FAF6F0 0%, #EFE6D8 100%);
+    padding: 1.5rem;
 }
 
 .auth-container {
-    background: white;
-    padding: 2.5rem;
-    border-radius: 16px;
-    box-shadow: 0 10px 40px rgba(0,0,0,0.08);
+    background: var(--surface-color);
+    padding: 2.35rem 2.2rem;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border-color);
+    box-shadow: var(--shadow-md);
     width: 100%;
     max-width: 450px;
 }
 
-.logo {
+.auth-container .logo {
     text-align: center;
-    font-size: 1.8rem;
-    font-weight: bold;
-    color: #5B7C99;
-    margin-bottom: 0.5rem;
+    font-size: 1.65rem;
+    margin-bottom: 0.35rem;
 }
 
 .tagline {
     text-align: center;
-    color: #888;
-    margin-bottom: 2rem;
+    color: var(--text-muted);
+    margin: 0 auto 1.75rem;
+    font-size: 0.95rem;
 }
 
 /* Табы */
 .auth-tabs {
     display: flex;
-    gap: 0.5rem;
+    gap: 0.45rem;
     margin-bottom: 1.5rem;
-    border-bottom: 2px solid #eee;
+    padding: 0.3rem;
+    background: var(--surface-muted);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
 }
 
 .tab {
     flex: 1;
-    background: none;
+    background: transparent;
     border: none;
-    padding: 0.8rem;
-    font-size: 1rem;
-    color: #888;
+    padding: 0.65rem 0.75rem;
+    font-size: 0.95rem;
+    font-family: inherit;
+    font-weight: 500;
+    color: var(--text-muted);
     cursor: pointer;
-    border-bottom: 2px solid transparent;
-    margin-bottom: -2px;
-    transition: all 0.2s;
+    border-radius: 7px;
+    transition: background-color var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.tab:hover {
+    color: var(--primary-color);
 }
 
 .tab.active {
-    color: #5B7C99;
-    border-bottom-color: #5B7C99;
+    background: var(--surface-color);
+    color: var(--primary-color);
     font-weight: 600;
+    box-shadow: var(--shadow-sm);
 }
 
 /* Формы */
-.auth-form { display: none; }
-.auth-form.active { display: block; }
-
-.form-group {
-    margin-bottom: 1.2rem;
+.auth-form {
+    display: none;
 }
 
-.form-group label {
+.auth-form.active {
     display: block;
-    margin-bottom: 0.4rem;
-    color: #555;
-    font-size: 0.95rem;
 }
 
-.form-group input[type="email"],
-.form-group input[type="text"],
-.form-group input[type="password"] {
+.auth-form .btn-primary {
     width: 100%;
-    padding: 0.7rem 1rem;
-    border: 1px solid #ddd;
-    border-radius: 8px;
-    font-size: 1rem;
-    transition: border-color 0.2s;
+    padding: 0.88rem;
+    margin-top: 0.45rem;
 }
 
-.form-group input:focus {
-    outline: none;
-    border-color: #5B7C99;
-    box-shadow: 0 0 0 3px rgba(91, 124, 153, 0.15);
-}
-
-/* Селектор роли - красивые карточки */
+/* Выбор роли */
 .role-selector {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0.8rem;
-    margin-top: 0.5rem;
+    margin-top: 0.45rem;
 }
 
 .role-option {
@@ -102,68 +98,62 @@
 }
 
 .role-option input[type="radio"] {
-    display: none;
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
 }
 
 .role-card {
-    border: 2px solid #e0e0e0;
-    border-radius: 12px;
-    padding: 1rem;
+    border: 1.5px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 1rem 0.75rem;
     text-align: center;
-    transition: all 0.2s;
-    background: #fafafa;
+    background: var(--surface-muted);
+    height: 100%;
+    transition: border-color var(--transition-fast), background-color var(--transition-fast), transform var(--transition-fast);
 }
 
 .role-card:hover {
-    border-color: #5B7C99;
-    background: #f0f5f9;
+    border-color: var(--primary-color);
+    background: var(--primary-soft);
 }
 
 .role-option input:checked + .role-card {
-    border-color: #5B7C99;
-    background: #e8f0f7;
-    box-shadow: 0 4px 12px rgba(91, 124, 153, 0.2);
+    border-color: var(--primary-color);
+    background: var(--primary-soft);
+}
+
+.role-option input:focus-visible + .role-card {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
 }
 
 .role-icon {
-    font-size: 2rem;
+    font-size: 1.7rem;
     display: block;
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.4rem;
 }
 
 .role-card strong {
     display: block;
-    color: #333;
-    margin-bottom: 0.3rem;
+    color: var(--text-color);
+    margin-bottom: 0.2rem;
+    font-size: 0.95rem;
 }
 
 .role-card small {
-    color: #888;
-    font-size: 0.8rem;
+    color: var(--text-muted);
+    font-size: 0.82rem;
+    line-height: 1.35;
+    display: block;
 }
 
-/* Кнопка */
-.btn-primary {
-    width: 100%;
-    background: #5B7C99;
-    color: white;
-    border: none;
-    padding: 0.9rem;
-    border-radius: 8px;
-    font-size: 1rem;
-    cursor: pointer;
-    transition: background 0.2s;
-    margin-top: 0.5rem;
-}
+@media (max-width: 480px) {
+    .auth-container {
+        padding: 1.65rem 1.35rem;
+    }
 
-.btn-primary:hover {
-    background: #4a657d;
-}
-
-.error-msg {
-    color: #d9534f;
-    text-align: center;
-    margin-top: 1rem;
-    font-size: 0.9rem;
-    display: none;
+    .role-selector {
+        grid-template-columns: 1fr;
+    }
 }

@@ -69,15 +69,57 @@ const questionTemplates = [
 let currentSurveyQuestions = [];
 let isEditing = false;
 let editingId = null;
+let editingQuestionIndex = null;
 
 // ============================================
 // ИНИЦИАЛИЗАЦИЯ
 // ============================================
 document.addEventListener('DOMContentLoaded', () => {
+    populatePresets();
     checkEditMode();
     renderTemplates();
     setupEventListeners();
 });
+
+function populatePresets() {
+    const select = document.getElementById('preset-survey-select');
+    if (!select || !window.PsyAPI) return;
+
+    PsyAPI.PRESET_SURVEYS.forEach(preset => {
+        const option = document.createElement('option');
+        option.value = preset.key;
+        option.textContent = `${preset.title} (${preset.questions.length} вопр.)`;
+        select.appendChild(option);
+    });
+}
+
+function loadSelectedPreset() {
+    const select = document.getElementById('preset-survey-select');
+    if (!select || !select.value || !window.PsyAPI) {
+        showToast('Выберите шаблон из списка', 'warning');
+        return;
+    }
+
+    const preset = PsyAPI.PRESET_SURVEYS.find(p => p.key === select.value);
+    if (!preset) return;
+
+    document.getElementById('survey-title').value = preset.title;
+    document.getElementById('survey-desc').value = preset.description;
+    currentSurveyQuestions = preset.questions.map((q, idx) => ({
+        id: Date.now() + idx + Math.random(),
+        templateId: null,
+        type: q.type,
+        text: q.text,
+        options: q.options ? [...q.options] : null,
+        min: q.min || null,
+        max: q.max || null,
+        required: Boolean(q.required),
+        order: idx
+    }));
+
+    renderSelectedQuestions();
+    showToast('Готовый набор вопросов загружен', 'success');
+}
 
 // ============================================
 // РЕЖИМ РЕДАКТИРОВАНИЯ
@@ -99,6 +141,7 @@ function checkEditMode() {
             
             document.getElementById('survey-title').value = survey.title;
             document.getElementById('survey-desc').value = survey.description || '';
+            document.getElementById('shuffle-questions').checked = Boolean(survey.shuffleQuestions);
             
             // Глубокое копирование вопросов
             currentSurveyQuestions = survey.questions.map(q => ({...q}));
@@ -167,35 +210,122 @@ function addQuestionFromTemplate(templateId) {
 }
 
 // ============================================
-// ДОБАВЛЕНИЕ КАСТОМНОГО ВОПРОСА
+// ДОБАВЛЕНИЕ КАСТОМНОГО ВОПРОСА (МОДАЛКА)
 // ============================================
-function addCustomQuestion() {
-    const type = prompt('Тип вопроса (radio, checkbox, text, textarea, scale, likert):', 'text');
-    if (!type) return;
+const DEFAULT_LIKERT_OPTIONS = [
+    'Категорически соглашаюсь',
+    'Склоняюсь согласиться',
+    'Не могу ответить',
+    'Склоняюсь не согласиться',
+    'Категорически не соглашаюсь'
+];
 
-    const text = prompt('Текст вопроса:');
-    if (!text) return;
+function openCustomQuestionModal(editIndex = null) {
+    const modal = document.getElementById('custom-question-modal');
+    const titleEl = modal.querySelector('h2');
+    const submitBtn = modal.querySelector('button[type="submit"]');
+    const typeSelect = document.getElementById('cq-type');
+    const textInput = document.getElementById('cq-text');
+    const optionsInput = document.getElementById('cq-options');
+    const requiredInput = document.getElementById('cq-required');
+
+    editingQuestionIndex = editIndex;
+
+    if (editIndex !== null && currentSurveyQuestions[editIndex]) {
+        const q = currentSurveyQuestions[editIndex];
+        titleEl.textContent = 'Редактирование вопроса';
+        submitBtn.textContent = 'Сохранить';
+        typeSelect.value = q.type;
+        textInput.value = q.text;
+        optionsInput.value = q.options ? q.options.join('\n') : '';
+        requiredInput.checked = Boolean(q.required);
+        toggleOptionsField(q.type);
+    } else {
+        titleEl.textContent = 'Новый вопрос';
+        submitBtn.textContent = 'Добавить вопрос';
+        typeSelect.value = 'radio';
+        textInput.value = '';
+        optionsInput.value = '';
+        requiredInput.checked = false;
+        toggleOptionsField('radio');
+    }
+
+    modal.style.display = 'flex';
+    textInput.focus();
+}
+
+function closeCustomQuestionModal() {
+    document.getElementById('custom-question-modal').style.display = 'none';
+    editingQuestionIndex = null;
+}
+
+function toggleOptionsField(type) {
+    const group = document.getElementById('cq-options-group');
+    const optionsInput = document.getElementById('cq-options');
+    const needsOptions = type === 'radio' || type === 'checkbox' || type === 'likert';
+    group.style.display = needsOptions ? 'block' : 'none';
+
+    if (type === 'likert' && !optionsInput.value.trim()) {
+        optionsInput.value = DEFAULT_LIKERT_OPTIONS.join('\n');
+    }
+}
+
+function handleCustomQuestionSubmit(e) {
+    e.preventDefault();
+    const type = document.getElementById('cq-type').value;
+    const text = document.getElementById('cq-text').value.trim();
+    const rawOptions = document.getElementById('cq-options').value.trim();
+    const required = document.getElementById('cq-required').checked;
+
+    if (!text) {
+        showToast('Введите текст вопроса', 'warning');
+        return;
+    }
 
     let options = null;
     if (type === 'radio' || type === 'checkbox' || type === 'likert') {
-        const optionsStr = prompt('Варианты ответа (через запятую):');
-        options = optionsStr ? optionsStr.split(',').map(o => o.trim()) : [];
+        const separator = rawOptions.includes('\n') ? /\r?\n/ : ',';
+        options = rawOptions
+            .split(separator)
+            .map(o => o.trim())
+            .filter(Boolean);
+
+        if (options.length < 2) {
+            showToast('Добавьте хотя бы 2 варианта ответа', 'warning');
+            return;
+        }
     }
 
-    const question = {
-        id: Date.now() + Math.random(),
-        templateId: null,
-        type: type,
-        text: text,
-        options: options,
-        min: type === 'scale' ? 1 : null,
-        max: type === 'scale' ? 10 : null,
-        required: false,
-        order: currentSurveyQuestions.length
-    };
+    if (editingQuestionIndex !== null && currentSurveyQuestions[editingQuestionIndex]) {
+        const prev = currentSurveyQuestions[editingQuestionIndex];
+        currentSurveyQuestions[editingQuestionIndex] = {
+            ...prev,
+            type,
+            text,
+            options,
+            min: type === 'scale' ? 1 : null,
+            max: type === 'scale' ? 10 : null,
+            required
+        };
+        showToast('Вопрос обновлён', 'success');
+    } else {
+        const question = {
+            id: Date.now() + Math.random(),
+            templateId: null,
+            type,
+            text,
+            options,
+            min: type === 'scale' ? 1 : null,
+            max: type === 'scale' ? 10 : null,
+            required,
+            order: currentSurveyQuestions.length
+        };
+        currentSurveyQuestions.push(question);
+        showToast('Вопрос добавлен в опрос', 'success');
+    }
 
-    currentSurveyQuestions.push(question);
     renderSelectedQuestions();
+    closeCustomQuestionModal();
 }
 
 // ============================================
@@ -224,7 +354,12 @@ function renderSelectedQuestions() {
                     <input type="checkbox" ${q.required ? 'checked' : ''} data-index="${index}" class="required-toggle">
                     Обязательный
                 </label>
-                <button class="btn-remove" data-index="${index}">✕ Удалить</button>
+                <div class="question-controls">
+                    <button type="button" class="btn-order" data-index="${index}" data-dir="-1" ${index === 0 ? 'disabled' : ''} title="Вверх">↑</button>
+                    <button type="button" class="btn-order" data-index="${index}" data-dir="1" ${index === currentSurveyQuestions.length - 1 ? 'disabled' : ''} title="Вниз">↓</button>
+                    <button type="button" class="btn-edit-q" data-index="${index}" title="Редактировать">✏️</button>
+                    <button type="button" class="btn-remove" data-index="${index}">✕</button>
+                </div>
             </div>
             <div class="question-text">${q.text}</div>
             ${q.options ? `<div class="question-options">Варианты: ${q.options.join(', ')}</div>` : ''}
@@ -232,6 +367,21 @@ function renderSelectedQuestions() {
         `;
         
         container.appendChild(block);
+    });
+
+    document.querySelectorAll('.btn-order').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            const index = parseInt(e.target.dataset.index);
+            const dir = parseInt(e.target.dataset.dir);
+            moveQuestion(index, dir);
+        });
+    });
+
+    document.querySelectorAll('.btn-edit-q').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            const index = parseInt(e.target.dataset.index);
+            openCustomQuestionModal(index);
+        });
     });
 
     document.querySelectorAll('.btn-remove').forEach(btn => {
@@ -252,6 +402,16 @@ function renderSelectedQuestions() {
 // ============================================
 // УДАЛЕНИЕ ВОПРОСА
 // ============================================
+function moveQuestion(index, dir) {
+    const target = index + dir;
+    if (target < 0 || target >= currentSurveyQuestions.length) return;
+    const temp = currentSurveyQuestions[index];
+    currentSurveyQuestions[index] = currentSurveyQuestions[target];
+    currentSurveyQuestions[target] = temp;
+    currentSurveyQuestions.forEach((q, i) => q.order = i);
+    renderSelectedQuestions();
+}
+
 function removeQuestion(index) {
     currentSurveyQuestions.splice(index, 1);
     currentSurveyQuestions.forEach((q, i) => q.order = i);
@@ -266,16 +426,18 @@ function createSurvey() {
     const description = document.getElementById('survey-desc').value.trim();
 
     if (!title) {
-        alert('Введите название опроса');
+        showToast('Введите название опроса', 'warning');
         return;
     }
 
     if (currentSurveyQuestions.length === 0) {
-        alert('Добавьте хотя бы один вопрос');
+        showToast('Добавьте хотя бы один вопрос', 'warning');
         return;
     }
 
     const surveys = JSON.parse(localStorage.getItem('surveys') || '[]');
+
+    const shuffleQuestions = document.getElementById('shuffle-questions').checked;
 
     if (isEditing) {
         // РЕЖИМ РЕДАКТИРОВАНИЯ
@@ -284,11 +446,14 @@ function createSurvey() {
             surveys[index].title = title;
             surveys[index].description = description;
             surveys[index].questions = currentSurveyQuestions;
+            surveys[index].shuffleQuestions = shuffleQuestions;
             surveys[index].updatedAt = new Date().toISOString();
         }
         localStorage.setItem('surveys', JSON.stringify(surveys));
-        alert('Опрос успешно обновлен!');
-        window.location.href = 'psy-dashboard.html';
+        showToast('Опрос успешно обновлён!', 'success');
+        setTimeout(() => {
+            window.location.href = 'psy-dashboard.html';
+        }, 700);
     } else {
         // РЕЖИМ СОЗДАНИЯ
         const linkCode = generateRandomCode(8);
@@ -302,6 +467,7 @@ function createSurvey() {
             linkCode: linkCode,
             accessKey: accessKey,
             questions: currentSurveyQuestions,
+            shuffleQuestions: shuffleQuestions,
             createdAt: new Date().toISOString(),
             isActive: true,
             isArchived: false
@@ -316,21 +482,13 @@ function createSurvey() {
 // ============================================
 // ПОКАЗ УСПЕХА
 // ============================================
-function showSuccess(linkCode, accessKey) {
-    const message = `
-✅ Опрос успешно создан!
+function showSuccess(linkCode) {
+    const url = `${window.location.origin}${window.location.pathname.replace('create-survey.html', 'survey.html')}?code=${linkCode}`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).catch(() => {});
+    }
+    showToast(`Опрос создан! Ссылка скопирована:\n${url}`, 'success', 5000);
 
-📋 Ссылка для клиентов:
-http://localhost:3000/survey.html?code=${linkCode}
-
-🔑 Ключ для просмотра результатов:
-${accessKey}
-
-⚠️ Сохраните ключ доступа!
-    `;
-    
-    alert(message);
-    
     document.getElementById('survey-title').value = '';
     document.getElementById('survey-desc').value = '';
     currentSurveyQuestions = [];
@@ -377,6 +535,10 @@ function getTypeName(type) {
 // ОБРАБОТЧИКИ СОБЫТИЙ
 // ============================================
 function setupEventListeners() {
-    document.getElementById('add-custom-question').addEventListener('click', addCustomQuestion);
+    document.getElementById('load-preset-btn').addEventListener('click', loadSelectedPreset);
+    document.getElementById('add-custom-question').addEventListener('click', () => openCustomQuestionModal(null));
+    document.getElementById('cq-cancel').addEventListener('click', closeCustomQuestionModal);
+    document.getElementById('cq-type').addEventListener('change', (e) => toggleOptionsField(e.target.value));
+    document.getElementById('custom-question-form').addEventListener('submit', handleCustomQuestionSubmit);
     document.getElementById('create-survey').addEventListener('click', createSurvey);
 }

@@ -2,6 +2,7 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Кабинет специалиста | PsySupport</title>
     <link rel="stylesheet" href="css/main.css">
     <link rel="stylesheet" href="css/dashboard.css">
@@ -11,8 +12,10 @@
     <header class="top-bar">
         <div class="logo">🧠 PsySupport</div>
         <div class="user-info">
+            <button type="button" class="btn-braille-secret" title="Шрифт Брайля">⠿</button>
+            <button type="button" class="btn-accessibility">👁️ Шрифт для слабовидящих</button>
             <span id="user-name">Специалист</span>
-            <button class="btn-logout" onclick="logout()">Выйти</button>
+            <button type="button" class="btn-logout" onclick="logout()">Выход ✌️</button>
         </div>
     </header>
 
@@ -30,53 +33,179 @@
             <!-- Секция: Обзор -->
             <section id="section-dashboard" class="section active">
                 <h1>Добро пожаловать!</h1>
+                <p class="subtitle">Краткая сводка по вашим опросам и записям</p>
                 <div class="stats-grid">
-                    <div class="stat-card">
+                    <div class="stat-card interactive active" data-detail="surveys" role="button" tabindex="0">
                         <div class="stat-number" id="stat-surveys">0</div>
                         <div class="stat-label">Активных опросов</div>
                     </div>
-                    <div class="stat-card">
+                    <div class="stat-card interactive" data-detail="clients" role="button" tabindex="0">
                         <div class="stat-number" id="stat-clients">0</div>
                         <div class="stat-label">Клиентов</div>
                     </div>
-                    <div class="stat-card">
+                    <div class="stat-card interactive" data-detail="responses" role="button" tabindex="0">
                         <div class="stat-number" id="stat-responses">0</div>
                         <div class="stat-label">Получено ответов</div>
                     </div>
                 </div>
+                <div id="dashboard-detail" class="dashboard-detail"></div>
             </section>
 
             <!-- Секция: Календарь -->
             <section id="section-calendar" class="section">
                 <h1>Календарь записей</h1>
-                <div id="calendar-container" class="calendar-wrapper"></div>
+                <p class="subtitle">Управляйте расписанием консультаций и занятыми датами</p>
+
+                <div class="calendar-section-grid">
+                    <div class="calendar-card">
+                        <div class="calendar-controls">
+                            <button type="button" class="btn-secondary" id="cal-prev-month">← Пред.</button>
+                            <strong id="cal-current-label">Месяц</strong>
+                            <button type="button" class="btn-secondary" id="cal-next-month">След. →</button>
+                        </div>
+                        <div id="calendar-container" class="calendar-wrapper"></div>
+                        <div class="legend">
+                            <div class="legend-item"><span class="dot booked"></span> Занятые даты</div>
+                            <div class="legend-item"><span class="dot start"></span> Начало / конец</div>
+                        </div>
+
+                        <div class="schedule-box">
+                            <h3>Рабочие часы приёма</h3>
+                            <form id="schedule-form">
+                                <div class="weekdays-row" id="schedule-days">
+                                    <label><input type="checkbox" value="1"> Пн</label>
+                                    <label><input type="checkbox" value="2"> Вт</label>
+                                    <label><input type="checkbox" value="3"> Ср</label>
+                                    <label><input type="checkbox" value="4"> Чт</label>
+                                    <label><input type="checkbox" value="5"> Пт</label>
+                                    <label><input type="checkbox" value="6"> Сб</label>
+                                    <label><input type="checkbox" value="0"> Вс</label>
+                                </div>
+                                <div class="schedule-times-row">
+                                    <div class="form-group">
+                                        <label for="sched-start">С</label>
+                                        <input type="time" id="sched-start" value="09:00" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="sched-end">До</label>
+                                        <input type="time" id="sched-end" value="18:00" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label for="sched-slot">Слот</label>
+                                        <select id="sched-slot">
+                                            <option value="30">30 мин</option>
+                                            <option value="45">45 мин</option>
+                                            <option value="60" selected>60 мин</option>
+                                        </select>
+                                    </div>
+                                </div>
+                                <button type="submit" class="btn-secondary">Сохранить график</button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div class="booking-card">
+                        <h2>Добавить запись / бронь</h2>
+                        <form id="booking-form">
+                            <div class="form-group">
+                                <label for="booking-client">Клиент</label>
+                                <input type="text" id="booking-client" placeholder="Имя клиента" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="booking-date">Дата</label>
+                                <input type="date" id="booking-date" required>
+                                <div id="day-slots-info" class="day-slots-info"></div>
+                            </div>
+                            <div class="form-group">
+                                <label for="booking-time">Время</label>
+                                <input type="time" id="booking-time" value="10:00" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="booking-format">Формат</label>
+                                <select id="booking-format">
+                                    <option value="Онлайн">Онлайн</option>
+                                    <option value="Очно">Очно</option>
+                                </select>
+                            </div>
+                            <button type="submit" class="btn-primary">Забронировать</button>
+                        </form>
+
+                        <div id="appointments-list" class="appointments-list"></div>
+                    </div>
+                </div>
             </section>
 
             <!-- Секция: Мои опросы -->
-   <section id="section-surveys" class="section">
-    <h1>Мои опросы</h1>
-    
-    <div style="display: flex; gap: 1rem; margin-bottom: 1.5rem; align-items: center;">
-        <a href="create-survey.html" class="btn-primary" style="width:auto; text-decoration:none; margin:0;">
-            + Создать новый опрос
-        </a>
-        <!-- Новая кнопка-переключатель -->
-        <button id="toggle-archived" class="btn-secondary" style="padding: 0.8rem 1.5rem; border-radius: 8px; border: 1px solid #ccc; background: white; cursor: pointer;">
-            🗄 Показать архивные
-        </button>
+            <section id="section-surveys" class="section">
+                <h1>Мои опросы</h1>
+                <div class="toolbar">
+                    <a href="create-survey.html" class="btn-primary">+ Создать новый опрос</a>
+                    <button type="button" id="toggle-archived" class="btn-secondary">🗄 Показать архивные</button>
+                </div>
+                <div class="filter-bar">
+                    <input type="text" id="surveys-search" placeholder="Поиск по названию опроса...">
+                    <select id="surveys-status-filter">
+                        <option value="all">Все статусы</option>
+                        <option value="active">Только активные</option>
+                        <option value="inactive">Только неактивные</option>
+                    </select>
+                </div>
+                <div id="my-surveys-list"></div>
+            </section>
+
+            <!-- Секция: Результаты -->
+            <section id="section-results" class="section">
+                <h1>Результаты опросов</h1>
+                <p class="subtitle">Выберите опрос для просмотра ответов и экспорта в CSV</p>
+                <div class="filter-bar">
+                    <input type="text" id="results-search" placeholder="Поиск по названию опроса или имени клиента...">
+                </div>
+                <div id="results-overview-list"></div>
+            </section>
+        </main>
+
+        <aside id="ad-sidebar" class="ad-sidebar"></aside>
     </div>
 
-    <div id="my-surveys-list"></div>
-</section>
-<!-- Модальное окно назначения -->
-<div id="assign-modal" style="display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:1000; justify-content:center; align-items:center;">
-    <div style="background:white; padding:2rem; border-radius:12px; width:400px; max-width:90%;">
-        <h3 style="margin-bottom:1rem; color:#5B7C99;">Назначить опрос клиентам</h3>
-        <p id="assign-survey-name" style="margin-bottom:1rem; font-weight:600;"></p>
-        <div id="clients-list" style="max-height:300px; overflow-y:auto; margin-bottom:1.5rem;"></div>
-        <div style="display:flex; gap:1rem; justify-content:flex-end;">
-            <button onclick="closeAssignModal()" style="padding:0.5rem 1rem; border:1px solid #ccc; background:white; border-radius:6px; cursor:pointer;">Отмена</button>
-            <button onclick="saveAssignments()" class="btn-primary" style="width:auto; margin:0; padding:0.5rem 1rem;">Сохранить</button>
+    <!-- Модальное окно назначения -->
+    <div id="assign-modal" class="modal-overlay">
+        <div class="modal-card">
+            <h2>Назначить опрос клиентам</h2>
+            <p id="assign-survey-name" class="modal-subtitle"></p>
+            <div id="clients-list" class="clients-list"></div>
+            <div class="modal-actions">
+                <button type="button" class="btn-secondary" onclick="closeAssignModal()">Отмена</button>
+                <button type="button" class="btn-primary" onclick="saveAssignments()">Сохранить</button>
+            </div>
         </div>
     </div>
-</div>
+
+    <!-- Модальное окно переноса записи -->
+    <div id="reschedule-modal" class="modal-overlay">
+        <div class="modal-card">
+            <h2>Перенести запись</h2>
+            <form id="reschedule-form">
+                <div class="form-group">
+                    <label for="reschedule-date">Новая дата</label>
+                    <input type="date" id="reschedule-date" required>
+                </div>
+                <div class="form-group">
+                    <label for="reschedule-time">Новое время</label>
+                    <input type="time" id="reschedule-time" required>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn-secondary" id="reschedule-cancel">Отмена</button>
+                    <button type="submit" class="btn-primary">Сохранить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="js/ui.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/ads.js"></script>
+    <script src="js/booking_calendars.js"></script>
+    <script src="js/app.js"></script>
+    <script src="js/psy.js"></script>
+</body>
+</html>

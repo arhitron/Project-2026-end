@@ -41,7 +41,7 @@ document.getElementById('total-responses').textContent = surveyResponses.length;
 const container = document.getElementById('results-container');
 
 if (surveyResponses.length === 0) {
-    container.innerHTML = '<div class="no-results"><h3>Пока нет ответов</h3><p>Когда клиенты пройдут опрос, результаты появятся здесь.</p></div>';
+    container.innerHTML = '<div class="empty-state"><h3>Пока нет ответов</h3><p>Когда клиенты пройдут опрос, результаты появятся здесь.</p></div>';
 } else {
     surveyResponses.forEach((response, index) => {
         const card = document.createElement('div');
@@ -74,7 +74,7 @@ if (surveyResponses.length === 0) {
         
         card.innerHTML = `
             <div class="response-header">
-                <span class="response-number">Ответ #${index + 1}</span>
+                <span class="response-number">Ответ #${index + 1}${response.clientName ? ` — ${response.clientName}` : ''}</span>
                 <span class="response-date">${submitDate}</span>
             </div>
             ${answersHTML}

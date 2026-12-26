@@ -1,67 +1,298 @@
+/* ============================================
+   css/calendar.css — Календарь и бронирование
+   ============================================ */
+
+.calendar-section-grid {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+    gap: 1.5rem;
+    align-items: start;
+    margin-top: 1rem;
+}
+
+.calendar-card,
+.booking-card {
+    background: var(--surface-color);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    padding: 1.5rem;
+    box-shadow: var(--shadow-sm);
+}
+
+.calendar-card h2,
+.booking-card h2 {
+    margin-top: 0;
+    margin-bottom: 0.95rem;
+    font-size: 1.15rem;
+}
+
+.calendar-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.75rem;
+    margin-bottom: 1rem;
+    flex-wrap: wrap;
+}
+
+.calendar-controls strong {
+    font-size: 1rem;
+    color: var(--text-color);
+}
+
 .calendar-wrapper {
     display: flex;
     flex-wrap: wrap;
-    gap: 2rem;
+    gap: 1.25rem;
     justify-content: center;
 }
 
-/* Переопределяем стили таблицы, которую создает скрипт */
+/* Таблица календаря от booking_calendars.js */
 .BC-style_calendar {
     border-collapse: collapse;
-    background: var(--white);
-    border-radius: 12px;
+    background: var(--surface-color);
+    border-radius: var(--radius-md);
     overflow: hidden;
-    box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+    border: 1px solid var(--border-color);
     width: 100%;
-    max-width: 400px;
+    max-width: 370px;
 }
 
 .BC-month_name {
     background-color: var(--primary-color);
-    color: var(--white);
-    padding: 1rem;
-    font-size: 1.2rem;
+    color: #FFFFFF;
+    padding: 0.85rem;
+    font-size: 1.02rem;
     font-weight: 600;
     text-transform: capitalize;
+    text-align: center;
 }
 
 .BC-days_names {
-    padding: 0.8rem 0.5rem;
+    padding: 0.6rem 0.35rem;
     text-align: center;
-    font-weight: bold;
-    color: #666;
-    background-color: #f0f0f0;
+    font-weight: 600;
+    font-size: 0.83rem;
+    color: var(--text-muted);
+    background-color: var(--surface-muted);
+    border-bottom: 1px solid var(--border-color);
 }
 
 .BC-day {
-    padding: 1rem 0.5rem;
+    padding: 0.68rem 0.35rem;
     text-align: center;
-    border: 1px solid #f0f0f0;
-    cursor: default;
-    transition: background 0.2s;
+    border: 1px solid #EFE7DC;
+    font-size: 0.92rem;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition: background-color var(--transition-fast), color var(--transition-fast);
 }
 
-/* Стили для дней из прошлого/будущего месяца (которые скрипт помечает как BC-day_left) */
+.BC-day:hover:not(.BC-day_left) {
+    background-color: var(--primary-soft);
+    color: var(--primary-color);
+    font-weight: 600;
+}
+
 .BC-day_left {
-    color: #ccc;
-    background-color: #fafafa;
+    color: #B5ADA3;
+    background-color: var(--bg-color);
+    cursor: default;
 }
 
-/* Стили для занятых дней (генерируются скриптом) */
 .BC-booked {
     background-color: var(--booked-bg) !important;
-    color: #fff !important;
-    font-weight: bold;
+    color: #FFFFFF !important;
+    font-weight: 600;
 }
 
-.BC-start {
-    background-color: var(--booked-start-end) !important;
-    border-top-left-radius: 8px;
-    border-bottom-left-radius: 8px;
-}
-
+.BC-start,
 .BC-end {
     background-color: var(--booked-start-end) !important;
-    border-top-right-radius: 8px;
-    border-bottom-right-radius: 8px;
+}
+
+.BC-selected {
+    outline: 2px solid var(--accent-color);
+    outline-offset: -2px;
+    font-weight: 700;
+}
+
+.day-slots-info {
+    margin-top: 0.45rem;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.day-slots-info.busy {
+    color: var(--accent-hover);
+    font-weight: 500;
+}
+
+.legend {
+    display: flex;
+    gap: 1.25rem;
+    margin-top: 1rem;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
+.legend-item {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    display: inline-block;
+}
+
+.dot.booked {
+    background: var(--booked-bg);
+}
+
+.dot.start {
+    background: var(--booked-start-end);
+}
+
+/* Список записей */
+.appointments-list {
+    margin-top: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.7rem;
+}
+
+.appointment-item {
+    background: var(--surface-muted);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    padding: 0.85rem 1rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
+    transition: border-color var(--transition-fast);
+}
+
+.appointment-item:hover {
+    border-color: var(--border-strong);
+}
+
+.appointment-item.cancelled {
+    opacity: 0.6;
+    border-style: dashed;
+}
+
+.appointment-meta {
+    font-size: 0.86rem;
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
+    margin-top: 0.2rem;
+}
+
+.btn-cancel-booking {
+    background: var(--surface-color);
+    border: 1px solid var(--danger-color);
+    color: var(--danger-color);
+    padding: 0.32rem 0.7rem;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: 0.82rem;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.btn-cancel-booking:hover {
+    background: var(--danger-color);
+    color: #FFFFFF;
+}
+
+.appointment-actions {
+    display: flex;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+}
+
+.btn-reschedule-booking {
+    background: var(--surface-color);
+    border: 1px solid var(--primary-color);
+    color: var(--primary-color);
+    padding: 0.32rem 0.7rem;
+    border-radius: var(--radius-sm);
+    cursor: pointer;
+    font-size: 0.82rem;
+    font-weight: 500;
+    white-space: nowrap;
+    transition: background-color var(--transition-fast), color var(--transition-fast);
+}
+
+.btn-reschedule-booking:hover {
+    background: var(--primary-color);
+    color: #FFFFFF;
+}
+
+.specialist-controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.75rem;
+}
+
+.schedule-box {
+    margin-top: 1.5rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--border-color);
+}
+
+.schedule-box h3 {
+    font-size: 1rem;
+    margin-bottom: 0.75rem;
+}
+
+.weekdays-row {
+    display: flex;
+    gap: 0.55rem;
+    flex-wrap: wrap;
+    margin-bottom: 0.9rem;
+}
+
+.weekdays-row label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.35rem 0.6rem;
+    background: var(--surface-muted);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-sm);
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.weekdays-row input {
+    accent-color: var(--primary-color);
+}
+
+.schedule-times-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 0.75rem;
+}
+
+@media (max-width: 600px) {
+    .specialist-controls,
+    .schedule-times-row {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 960px) {
+    .calendar-section-grid {
+        grid-template-columns: 1fr;
+    }
 }

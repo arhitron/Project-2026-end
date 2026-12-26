@@ -2,40 +2,148 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Мои опросы | PsySupport</title>
     <link rel="stylesheet" href="css/main.css">
     <link rel="stylesheet" href="css/dashboard.css">
+    <link rel="stylesheet" href="css/calendar.css">
 </head>
 <body>
     <header class="top-bar">
         <div class="logo">🧠 PsySupport</div>
         <div class="user-info">
+            <button type="button" class="btn-braille-secret" title="Шрифт Брайля">⠿</button>
+            <button type="button" class="btn-accessibility">👁️ Шрифт для слабовидящих</button>
             <span id="user-name">Клиент</span>
-            <button class="btn-logout" onclick="logout()">Выйти</button>
+            <button type="button" class="btn-logout" onclick="logout()">Выход ✌️</button>
         </div>
     </header>
 
+    <div class="client-layout">
     <main class="client-content">
         <h1>Ваши опросы</h1>
         <p class="subtitle">Опросы, которые назначил ваш специалист</p>
 
-        <!-- Доступные опросы -->
         <section class="surveys-section">
             <h2>📋 Доступные для прохождения</h2>
-            <div id="available-surveys" class="surveys-grid">
-                <!-- Заполнится через JS -->
+            <div id="available-surveys" class="surveys-grid"></div>
+        </section>
+
+        <section class="surveys-section">
+            <h2>✓ Пройденные опросы</h2>
+            <div id="completed-surveys" class="surveys-grid"></div>
+        </section>
+
+        <section class="surveys-section">
+            <h2>📅 Запись на консультацию</h2>
+            <p class="subtitle">Выберите дату в календаре и отправьте заявку на удобное время</p>
+
+            <div class="calendar-section-grid">
+                <div class="calendar-card">
+                    <div class="calendar-controls">
+                        <button type="button" class="btn-secondary" id="cal-prev-month">← Пред.</button>
+                        <strong id="cal-current-label">Месяц</strong>
+                        <button type="button" class="btn-secondary" id="cal-next-month">След. →</button>
+                    </div>
+                    <div id="calendar-container" class="calendar-wrapper"></div>
+                    <div class="legend">
+                        <div class="legend-item"><span class="dot booked"></span> Занятые даты</div>
+                        <div class="legend-item"><span class="dot start"></span> Начало / конец</div>
+                    </div>
+                </div>
+
+                <div class="booking-card">
+                    <h2>Забронировать время</h2>
+                    <form id="booking-form">
+                        <div class="specialist-controls">
+                            <div class="form-group">
+                                <label for="specialist-filter-spec">Специализация</label>
+                                <select id="specialist-filter-spec">
+                                    <option value="all">Все направления</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="specialist-sort">Сортировка</label>
+                                <select id="specialist-sort">
+                                    <option value="rating">По рейтингу</option>
+                                    <option value="name">По алфавиту</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="booking-specialist">Специалист</label>
+                            <select id="booking-specialist" required></select>
+                        </div>
+                        <div class="form-group">
+                            <label for="booking-date">Дата</label>
+                            <input type="date" id="booking-date" required>
+                            <div id="day-slots-info" class="day-slots-info"></div>
+                        </div>
+                        <div class="form-group">
+                            <label for="booking-time">Свободное время</label>
+                            <select id="booking-time" required></select>
+                        </div>
+                        <div class="form-group">
+                            <label for="booking-format">Формат</label>
+                            <select id="booking-format">
+                                <option value="Онлайн">Онлайн</option>
+                                <option value="Очно">Очно</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="btn-primary">Записаться</button>
+                    </form>
+
+                    <div id="appointments-list" class="appointments-list"></div>
+                </div>
             </div>
         </section>
 
-        <!-- История -->
         <section class="surveys-section">
-            <h2>✓ Пройденные опросы</h2>
-            <div id="completed-surveys" class="surveys-grid">
-                <!-- Заполнится через JS -->
+            <h2>🌿 Самопомощь и чек-листы</h2>
+            <p class="subtitle">Спокойные техники для снижения напряжения и пошаговые ориентиры</p>
+
+            <div class="self-help-grid">
+                <div class="section-box">
+                    <h3>✓ Чек-лист важных шагов</h3>
+                    <div id="checklists-list" class="checklists-list"></div>
+                </div>
+                <div class="section-box">
+                    <h3>🧘 Упражнения самопомощи</h3>
+                    <div id="exercises-list" class="exercises-list"></div>
+                </div>
             </div>
         </section>
     </main>
 
+    <aside id="ad-sidebar" class="ad-sidebar"></aside>
+    </div>
+
+    <!-- Модальное окно переноса записи -->
+    <div id="reschedule-modal" class="modal-overlay">
+        <div class="modal-card">
+            <h2>Перенести запись</h2>
+            <form id="reschedule-form">
+                <div class="form-group">
+                    <label for="reschedule-date">Новая дата</label>
+                    <input type="date" id="reschedule-date" required>
+                </div>
+                <div class="form-group">
+                    <label for="reschedule-time">Новое время</label>
+                    <input type="time" id="reschedule-time" required>
+                </div>
+                <div class="modal-actions">
+                    <button type="button" class="btn-secondary" id="reschedule-cancel">Отмена</button>
+                    <button type="submit" class="btn-primary">Сохранить</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script src="js/ui.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/ads.js"></script>
+    <script src="js/booking_calendars.js"></script>
+    <script src="js/app.js"></script>
     <script src="js/client.js"></script>
 </body>
 </html>
