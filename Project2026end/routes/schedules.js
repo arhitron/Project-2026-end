@@ -34,11 +34,17 @@ function formatSchedule(row) {
 }
 
 function validateSchedule(body) {
-    const workDays = Array.isArray(body.workDays)
-        ? body.workDays.map(value => Number(value)).filter(value => Number.isInteger(value) && value >= 0 && value <= 6)
-        : null;
+    if (!Array.isArray(body.workDays) || body.workDays.length === 0) {
+        return { error: 'workDays должен быть непустым массивом дней недели (0–6)' };
+    }
 
-    if (!workDays) return { error: 'workDays должен быть массивом дней недели (0–6)' };
+    const workDays = [];
+    for (const value of body.workDays) {
+        if (!Number.isInteger(value) || value < 0 || value > 6) {
+            return { error: 'Каждый день недели должен быть целым числом от 0 до 6' };
+        }
+        workDays.push(value);
+    }
 
     const startHour = String(body.startHour || '');
     const endHour = String(body.endHour || '');
@@ -104,6 +110,11 @@ module.exports = (storage) => {
             const userId = Number(req.params.userId);
             if (!Number.isInteger(userId) || userId <= 0) {
                 return res.status(400).json({ error: 'Некорректный id специалиста' });
+            }
+
+            const user = await storage.getUserById(userId);
+            if (!user) {
+                return res.status(404).json({ error: 'Специалист не найден' });
             }
 
             const row = await storage.getSchedule(userId);

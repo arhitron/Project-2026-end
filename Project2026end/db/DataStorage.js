@@ -12,10 +12,16 @@ class DataStorage {
     }
 
     #connectToDB() {
-        return new sqlite3.Database(this.#connectionDB, (err) => {
+        const db = new sqlite3.Database(this.#connectionDB, (err) => {
             if (err) console.error('Ошибка при открытии БД:', err.message);
             else console.log('Подключение к SQLite установлено.');
         });
+
+        // Внешние ключи включаются на каждом соединении SQLite.
+        db.run('PRAGMA foreign_keys = ON');
+        db.run('PRAGMA busy_timeout = 5000');
+
+        return db;
     }
 
     // --- вспомогательные методы для новых запросов ---
@@ -71,6 +77,14 @@ class DataStorage {
 
     // Идемпотентная миграция схемы нового проекта (опросы, записи, роли).
     async ensureSchema() {
+        // Базовая схема (в т.ч. таблица users) должна существовать до ALTER TABLE.
+        // На существующей БД все CREATE TABLE IF NOT EXISTS — no-op.
+        const baseSchemaSql = fs.readFileSync(
+            path.join(__dirname, 'create_database.sql'),
+            'utf8'
+        );
+        await this.#exec(baseSchemaSql);
+
         const userColumns = await this.#all('PRAGMA table_info(users)');
         const existing = new Set(userColumns.map(column => column.name));
 
@@ -79,7 +93,10 @@ class DataStorage {
             ['specialization', 'TEXT'],
             ['education', 'TEXT'],
             ['rating', 'INTEGER DEFAULT 0'],
-            ['is_verified', 'INTEGER DEFAULT 0']
+            ['is_verified', 'INTEGER DEFAULT 0'],
+            ['show_name_in_community', 'INTEGER DEFAULT 1'],
+            ['show_posts_in_feed', 'INTEGER DEFAULT 1'],
+            ['hide_activity', 'INTEGER DEFAULT 0']
         ];
 
         for (const [name, definition] of alterColumns) {
@@ -93,6 +110,35 @@ class DataStorage {
             'utf8'
         );
         await this.#exec(schemaSql);
+
+        // Email сравнивается без учёта регистра: ставим уникальный индекс по lower(email).
+        // Если в старой базе уже есть дубликаты, индекс не создаём, но проверка остаётся в коде.
+        try {
+            await this.#exec(
+                'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email_lower ON users (LOWER(email))'
+            );
+        } catch (err) {
+            console.warn('Не удалось создать уникальный индекс по email:', err.message);
+        }
+
+        // Активный слот специалиста уникален. Дубликаты, оставшиеся от старых запусков,
+        // переводим в cancelled, чтобы уникальный индекс мог быть создан.
+        await this.#exec(
+            `UPDATE bookings
+             SET status = 'cancelled'
+             WHERE status != 'cancelled'
+               AND id NOT IN (
+                   SELECT MIN(id) FROM bookings
+                   WHERE status != 'cancelled'
+                   GROUP BY specialist_id, date, time
+               )`
+        );
+
+        await this.#exec(
+            `CREATE UNIQUE INDEX IF NOT EXISTS idx_bookings_active_slot
+             ON bookings (specialist_id, date, time)
+             WHERE status != 'cancelled'`
+        );
     }
 
     // --- users ---
@@ -112,7 +158,20 @@ class DataStorage {
 
     getUserByEmail(email) {
         return new Promise((resolve, reject) => {
-            this.#DB.get('SELECT * FROM users WHERE email = ?', [email], (err, row) => {
+            this.#DB.get(
+                'SELECT * FROM users WHERE LOWER(email) = LOWER(?)',
+                [email],
+                (err, row) => {
+                    if (err) reject(err);
+                    else resolve(row);
+                }
+            );
+        });
+    }
+
+    getUserByPhone(phone) {
+        return new Promise((resolve, reject) => {
+            this.#DB.get('SELECT * FROM users WHERE phone = ?', [phone], (err, row) => {
                 if (err) reject(err);
                 else resolve(row);
             });
@@ -166,7 +225,7 @@ class DataStorage {
                 params.push(`%${filters.specialization}%`);
             }
 
-            if (filters.min_rating) {
+            if (filters.min_rating !== undefined && filters.min_rating !== null) {
                 sql += ' AND rating >= ?';
                 params.push(filters.min_rating);
             }
@@ -237,6 +296,15 @@ class DataStorage {
             this.#DB.all('SELECT * FROM checklists WHERE id_guide = ?', [idGuide], (err, rows) => {
                 if (err) reject(err);
                 else resolve(rows);
+            });
+        });
+    }
+
+    getChecklistById(id) {
+        return new Promise((resolve, reject) => {
+            this.#DB.get('SELECT * FROM checklists WHERE id = ?', [id], (err, row) => {
+                if (err) reject(err);
+                else resolve(row);
             });
         });
     }
@@ -324,6 +392,35 @@ class DataStorage {
                 }
             );
         });
+    }
+
+    getAllMessages({ groupId = null, limit = 100 } = {}) {
+        return new Promise((resolve, reject) => {
+            let sql = `SELECT m.id, m.id_group, g.title AS group_title,
+                              m.id_sender, u.nickname AS sender_nickname,
+                              m.content, m.published_at
+                       FROM messages m
+                       JOIN users u ON u.id = m.id_sender
+                       JOIN support_groups g ON g.id = m.id_group`;
+            const params = [];
+
+            if (groupId) {
+                sql += ' WHERE m.id_group = ?';
+                params.push(groupId);
+            }
+
+            sql += ' ORDER BY m.published_at DESC, m.id DESC LIMIT ?';
+            params.push(limit);
+
+            this.#DB.all(sql, params, (err, rows) => {
+                if (err) reject(err);
+                else resolve(rows || []);
+            });
+        });
+    }
+
+    getMessageById(id) {
+        return this.#get('SELECT * FROM messages WHERE id = ?', [id]);
     }
     
 
@@ -693,7 +790,7 @@ class DataStorage {
     // --- психологи и клиенты ---
     getPsychologists() {
         return this.#all(
-            `SELECT id, full_name, nickname, email, specialization, rating
+            `SELECT id, full_name, nickname, email, specialization, rating, is_verified
              FROM users
              WHERE role = 'psychologist'
              ORDER BY rating DESC, id ASC`
@@ -711,8 +808,22 @@ class DataStorage {
                      WHERE r.client_id = u.id AND s2.psychologist_id = ?) AS completed_count
              FROM users u
              WHERE u.role = 'client'
+               AND EXISTS (
+                   SELECT 1 FROM survey_assignments a
+                   JOIN surveys s ON s.id = a.survey_id
+                   WHERE a.client_id = u.id AND s.psychologist_id = ?
+               )
              ORDER BY u.id ASC`,
-            [psychologistId, psychologistId]
+            [psychologistId, psychologistId, psychologistId]
+        );
+    }
+
+    getAllClients() {
+        return this.#all(
+            `SELECT id, full_name, nickname, email
+             FROM users
+             WHERE role = 'client'
+             ORDER BY id ASC`
         );
     }
 
@@ -956,10 +1067,16 @@ class DataStorage {
 
     // --- bookings ---
     async createBooking(data) {
-        const { lastID } = await this.#run(
+        // Атомарное резервирование слота: вставка выполняется только если
+        // активной записи на это время ещё нет. Уникальный индекс ниже — вторая линия защиты.
+        const { lastID, changes } = await this.#run(
             `INSERT INTO bookings
                 (specialist_id, client_id, client_name, specialist_name, date, time, format, created_by)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+             SELECT ?, ?, ?, ?, ?, ?, ?, ?
+             WHERE NOT EXISTS (
+                 SELECT 1 FROM bookings
+                 WHERE specialist_id = ? AND date = ? AND time = ? AND status != 'cancelled'
+             )`,
             [
                 data.specialistId,
                 data.clientId,
@@ -968,10 +1085,13 @@ class DataStorage {
                 data.date,
                 data.time,
                 data.format,
-                data.createdBy
+                data.createdBy,
+                data.specialistId,
+                data.date,
+                data.time
             ]
         );
-        return lastID;
+        return changes ? lastID : null;
     }
 
     getBookingById(id) {

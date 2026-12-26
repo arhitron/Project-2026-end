@@ -115,7 +115,7 @@ module.exports = (storage) => {
             if (!survey) {
                 return res.status(404).json({ error: 'Опрос не найден или неактивен' });
             }
-            if (survey.is_archived || (surveyCode && !survey.is_active)) {
+            if (!survey.is_active || survey.is_archived) {
                 return res.status(409).json({ error: 'Опрос больше не принимает ответы' });
             }
 
@@ -146,7 +146,9 @@ module.exports = (storage) => {
             res.status(201).json({
                 status: 'created',
                 response_id: responseId,
-                response: saved ? formatResponse(saved) : null
+                response: saved
+                    ? { ...formatResponse(saved), surveyTitle: survey.title }
+                    : null
             });
         } catch (err) {
             res.status(err.status || 400).json({ error: err.message });

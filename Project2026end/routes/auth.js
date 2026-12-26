@@ -3,13 +3,16 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const router = express.Router();
 const authMiddleware = require('../middleware/auth');
-const { validateEmail, validatePassword, validateLength, cleanString } = require('../middleware/validate');
+const { validateEmail, validatePassword, validateLength, cleanString, normalizeEmail } = require('../middleware/validate');
 
 const SALT_ROUNDS = 10;
-const JWT_SECRET = process.env.JWT_SECRET || 'default_secret_change_me';
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET || !String(JWT_SECRET).trim()) {
+    throw new Error('JWT_SECRET не задан. Добавьте JWT_SECRET в .env перед запуском сервера.');
+}
 const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '7d';
 
-const ALLOWED_ROLES = ['client', 'psychologist'];
+const ALLOWED_ROLES = ['client'];
 
 function publicUser(user) {
     return {
@@ -31,13 +34,27 @@ module.exports = (storage) => {
 
             full_name = cleanString(full_name || name);
             nickname = cleanString(nickname);
-            email = cleanString(email);
+            email = normalizeEmail(cleanString(email));
             phone = cleanString(phone);
+            if (!phone) phone = null;
+
+            if (!full_name) {
+                return res.status(400).json({ error: 'Укажите имя пользователя' });
+            }
+
+            if (!email) {
+                return res.status(400).json({ error: 'Укажите email' });
+            }
 
             if (role && !ALLOWED_ROLES.includes(role)) {
+                if (role === 'psychologist') {
+                    return res.status(403).json({
+                        error: 'Самостоятельная регистрация психологов отключена. Аккаунт специалиста создаёт администратор.'
+                    });
+                }
                 return res.status(400).json({ error: 'Неизвестная роль пользователя' });
             }
-            role = role || 'client';
+            role = 'client';
 
             if (!validatePassword(password)) {
                 return res.status(400).json({ error: 'Пароль должен быть не короче 6 символов' });
@@ -55,6 +72,13 @@ module.exports = (storage) => {
                 const existing = await storage.getUserByEmail(email);
                 if (existing) {
                     return res.status(400).json({ error: 'Этот email уже зарегистрирован' });
+                }
+            }
+
+            if (phone) {
+                const existingPhone = await storage.getUserByPhone(phone);
+                if (existingPhone) {
+                    return res.status(400).json({ error: 'Этот телефон уже зарегистрирован' });
                 }
             }
 
@@ -85,7 +109,19 @@ module.exports = (storage) => {
                 user: publicUser(user || { id: userId, full_name, email, role })
             });
         } catch (err) {
-            res.status(400).json({ error: err.message });
+            const details = `${err.code || ''} ${err.message || ''}`;
+
+            if (details.includes('SQLITE_CONSTRAINT')) {
+                if (details.includes('users.phone')) {
+                    return res.status(400).json({ error: 'Этот телефон уже зарегистрирован' });
+                }
+                if (details.includes('users.email')) {
+                    return res.status(400).json({ error: 'Этот email уже зарегистрирован' });
+                }
+                return res.status(400).json({ error: 'Пользователь с такими данными уже существует' });
+            }
+
+            res.status(400).json({ error: 'Не удалось создать пользователя. Проверьте введённые данные.' });
         }
     });
 
@@ -97,7 +133,7 @@ module.exports = (storage) => {
                 return res.status(400).json({ error: 'Укажите email и пароль' });
             }
 
-            const user = await storage.getUserByEmail(email);
+            const user = await storage.getUserByEmail(normalizeEmail(email));
             if (!user) {
                 return res.status(401).json({ error: 'Неверный email или пароль' });
             }

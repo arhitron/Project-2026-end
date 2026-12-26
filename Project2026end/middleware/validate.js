@@ -19,4 +19,9 @@ function cleanString(value) {
     return String(value).trim();
 }
 
-module.exports = { validateEmail, validatePassword, validateLength, cleanString };
+function normalizeEmail(email) {
+    if (email === undefined || email === null) return email;
+    return String(email).trim().toLowerCase();
+}
+
+module.exports = { validateEmail, validatePassword, validateLength, cleanString, normalizeEmail };

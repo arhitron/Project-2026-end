@@ -26,6 +26,11 @@ module.exports = (storage) => {
 
     router.get('/:id/messages', async (req, res) => {
         try {
+            const group = await storage.getGroupById(req.params.id);
+            if (!group) {
+                return res.status(404).json({ error: 'Группа не найдена' });
+            }
+
             const messages = await storage.getMessagesByGroup(req.params.id);
             res.json(messages);
         } catch (err) {
@@ -35,11 +40,16 @@ module.exports = (storage) => {
 
     router.post('/:id/messages', authMiddleware, async (req, res) => {
         try {
-            const { content } = req.body;
+            const content = String(req.body.content || '').trim();
             const id_sender = req.userId;
 
             if (!content) {
                 return res.status(400).json({ error: 'Поле content обязательно' });
+            }
+
+            const group = await storage.getGroupById(req.params.id);
+            if (!group) {
+                return res.status(404).json({ error: 'Группа не найдена' });
             }
 
             const messageId = await storage.createMessage(

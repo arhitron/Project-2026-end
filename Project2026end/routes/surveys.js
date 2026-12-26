@@ -322,7 +322,10 @@ module.exports = (storage) => {
             if (!ensureOwnership(survey, req.userId, res)) return;
 
             const responses = await storage.getResponsesBySurvey(survey.id);
-            res.json(responses.map(formatResponse));
+            res.json(responses.map(row => ({
+                ...formatResponse(row),
+                surveyTitle: survey.title
+            })));
         } catch (err) {
             res.status(400).json({ error: err.message });
         }

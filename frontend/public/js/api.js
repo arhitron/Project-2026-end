@@ -189,6 +189,10 @@
             return request('/clients');
         },
 
+        async getAllClients() {
+            return request('/clients/all');
+        },
+
         // --- опросы ---
         async getSurveys() {
             return request('/surveys');

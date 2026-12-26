@@ -21,6 +21,10 @@ async function getAllClients() {
     return PsyAPI.getClients();
 }
 
+async function getAllClientsForAssign() {
+    return PsyAPI.getAllClients();
+}
+
 async function updateStats() {
     try {
         const [surveys, responses, clients] = await Promise.all([
@@ -397,7 +401,7 @@ async function openAssignModal(surveyId) {
     try {
         const [survey, clients, assignedClientIds] = await Promise.all([
             PsyAPI.getSurveyById(surveyId),
-            getAllClients(),
+            getAllClientsForAssign(),
             PsyAPI.getAssignments(surveyId)
         ]);
 

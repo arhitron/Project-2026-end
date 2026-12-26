@@ -8,6 +8,9 @@ CREATE TABLE IF NOT EXISTS users (
     password TEXT NOT NULL,
     nickname TEXT,
     is_anonymous INTEGER DEFAULT 0,
+    show_name_in_community INTEGER DEFAULT 1,
+    show_posts_in_feed INTEGER DEFAULT 1,
+    hide_activity INTEGER DEFAULT 0,
     registered_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 

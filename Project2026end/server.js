@@ -1,5 +1,10 @@
 require('dotenv').config();
 
+if (!process.env.JWT_SECRET || !String(process.env.JWT_SECRET).trim()) {
+    console.error('Ошибка конфигурации: JWT_SECRET не задан. Добавьте JWT_SECRET в Project2026end/.env.');
+    process.exit(1);
+}
+
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
@@ -22,6 +27,7 @@ const psychologistsRoutes = require('./routes/psychologists');
 const clientsRoutes = require('./routes/clients');
 const schedulesRoutes = require('./routes/schedules');
 const bookingsRoutes = require('./routes/bookings');
+const authMiddleware = require('./middleware/auth');
 const { errorHandler, notFoundHandler } = require('./middleware/errorHandler');
 
 const app = express();
@@ -35,6 +41,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 app.use(express.static(path.join(__dirname, '..', 'frontend', 'public')));
 
 const storage = new DataStorage('./db/grief_support.db');
+authMiddleware.initAuth(storage);
 
 app.get('/', (req, res) => {
     res.json({ message: 'Сервер работает!' });

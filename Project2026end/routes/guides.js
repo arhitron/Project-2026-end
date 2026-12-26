@@ -25,6 +25,11 @@ module.exports = (storage) => {
 
     router.get('/:id/checklists', async (req, res) => {
         try {
+            const guide = await storage.getGuideById(req.params.id);
+            if (!guide) {
+                return res.status(404).json({ error: 'Руководство не найдено' });
+            }
+
             const checklists = await storage.getChecklistsByGuide(req.params.id);
             res.json(checklists);
         } catch (err) {
